@@ -1,5 +1,5 @@
 {
-  "reward_used": "Milestone 3A reward (before the 3B change)",
+  "reward_used": "Initial reward (before the release change)",
   "inference": "CPU; success rates can differ by a few episodes from the GPU benchmark",
   "root_cause": {
     "return": "Release already dominated holding (10/step vs 3.6 for dr_s0, 5.5 for baseline_s1).",

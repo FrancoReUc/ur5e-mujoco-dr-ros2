@@ -56,7 +56,7 @@ class TrainingCallback(BaseCallback):
         self.ckpt_dir, self.run_dir = ckpt_dir, run_dir
         self.eval_every = args.eval_every or max(args.timesteps // 20, 1)
         self.next_eval = self.eval_every
-        self.milestones = {"early": int(0.15 * args.timesteps), "mid": int(0.5 * args.timesteps)}
+        self.snapshot_steps = {"early": int(0.15 * args.timesteps), "mid": int(0.5 * args.timesteps)}
         self.best = (-1.0, -np.inf)
         self.saved: dict[str, dict] = {}
         self.last_log = 0
@@ -112,10 +112,10 @@ class TrainingCallback(BaseCallback):
             self.logger.record("train/dr_level", level)
 
     def _on_step(self) -> bool:
-        for name, at in list(self.milestones.items()):
+        for name, at in list(self.snapshot_steps.items()):
             if self.num_timesteps >= at:
                 self._save(name)
-                del self.milestones[name]
+                del self.snapshot_steps[name]
         if self.num_timesteps >= self.next_eval:
             self.next_eval += self.eval_every
             self._evaluate()

@@ -44,7 +44,7 @@
     "placed_after": "4.5 + 1.5 u + 1.5 clip((o - 0.5)/0.5, 0, 1)",
     "symbols": "d: cube to resting goal position; h: cube height above rest; u = (1 - gripper_cmd)/2; q: driver joint angle; o = 1 - q/0.8",
     "unchanged": "reach, grasp/lift, success = 10, action penalty, is_success",
-    "note": "mean_reward is not comparable with Milestone 3A"
+    "note": "mean_reward is not comparable with the initial reward"
   },
   "curriculum": "level = min(1, t / (0.35 * 3e6)); physics scales -> 1 + level (s - 1), sensor noise std and push force x level; set at each rollout start on training envs only; poses unscaled; eval always level 1",
   "checkpoints": {

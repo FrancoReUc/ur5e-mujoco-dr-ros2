@@ -98,7 +98,7 @@ def main() -> None:
     env.reset(seed=0)
     for _ in range(8):  # move toward the cube so the preview shows a working pose
         env.step(np.array([0.1, -0.7, -0.35, 0.0, -1.0]))
-    save_preview(env, ROOT / "outputs" / "milestone1_preview.png")
+    save_preview(env, ROOT / "outputs" / "scene_preview.png")
     env.close()
     print("Smoke test passed.")
 

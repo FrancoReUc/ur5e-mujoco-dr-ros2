@@ -1,6 +1,6 @@
 {
   "run": "dr_v3_s0",
-  "verdict": "FAILED: 0% success on both configs. The cube is carried to near the goal but held about 13 cm above the table with the gripper closed; the placed stage is never reached. Not ready for Milestone 4.",
+  "verdict": "FAILED: 0% success on both configs. The cube is carried to near the goal but held about 13 cm above the table with the gripper closed; the placed stage is never reached.",
   "train": {
     "config": "configs/dr.yaml",
     "seed": 0,
@@ -66,7 +66,7 @@
     "placed_after": "7.7 + 0.8 u + 0.8 r",
     "symbols": "d: cube to resting goal (3D); d_xy: horizontal; h: cube height above rest; u = (1 - gripper_cmd)/2; l = clip(1 - h/0.04, 0, 1); r = clip((opening - 0.5)/0.5, 0, 1)",
     "unchanged": "reach, grasp/lift, success = 10, action penalty, is_success",
-    "note": "mean_reward is not comparable with earlier milestones; no progress reward term"
+    "note": "mean_reward is not comparable with earlier reward versions; no progress reward term"
   },
   "results": {
     "best": {

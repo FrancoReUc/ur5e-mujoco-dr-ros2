@@ -1596,7 +1596,7 @@
   },
   "processes_left_after_shutdown": [],
   "in_process_reference": {
-    "source": "outputs/m4_rgbd_eval.json (Milestone 4, same seeds 20000-20099, not rerun)",
+    "source": "outputs/m4_rgbd_eval.json (in-process RGB-D evaluation, same seeds 20000-20099, not rerun)",
     "note": "per-episode success compared by seed; grasp/lift only as rates"
   }
 }
