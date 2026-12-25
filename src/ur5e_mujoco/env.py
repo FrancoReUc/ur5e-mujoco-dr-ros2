@@ -36,6 +36,8 @@ POS_STEP = 0.02  # m per control step at |action| = 1
 YAW_STEP = 0.15  # rad per control step at |action| = 1
 LIFT_HEIGHT = 0.08  # m above the resting height
 GOAL_TOLERANCE = 0.05  # m, horizontal
+RELEASE_HEIGHT = 0.04  # m, below this an open command over the goal is rewarded
+GRASP_OPENING = 0.5  # gripper opening fraction that still touches the cube
 
 
 class UR5ePickPlaceEnv(gym.Env):
@@ -88,6 +90,7 @@ class UR5ePickPlaceEnv(gym.Env):
             self.observation_space = state_space
 
         self.episode_params: dict = {}
+        self.dr_level = 1.0  # curriculum strength of DR and pushes; training lowers it
         self._reset_state()
 
     # ------------------------------------------------------------------ setup
@@ -120,8 +123,21 @@ class UR5ePickPlaceEnv(gym.Env):
         self._pulses: list[tuple[int, int, int, np.ndarray]] = []
 
     # ---------------------------------------------------------- randomization
+    def set_dr_level(self, level: float) -> None:
+        """Curriculum strength in [0, 1]: scales DR ranges, sensor noise and push forces.
+
+        Physics and pushes change from the next reset, sensor noise at once.
+        Poses are never scaled.
+        """
+        self.dr_level = float(np.clip(level, 0.0, 1.0))
+
     def _uniform(self, bounds) -> float:
         return float(self.np_random.uniform(*bounds))
+
+    def _scale(self, bounds) -> float:
+        """A DR multiplier, shrunk toward 1 by the curriculum level."""
+        value = self._uniform(bounds)
+        return value if self.dr_level == 1.0 else 1.0 + self.dr_level * (value - 1.0)
 
     def _randomize(self) -> None:
         m, dr, poses = self.model, self.cfg.dr, self.cfg.poses
@@ -139,9 +155,9 @@ class UR5ePickPlaceEnv(gym.Env):
             goal_xy = np.array([self._uniform(poses.goal_x), self._uniform(poses.goal_y)])
             yaw = self._uniform(poses.cube_yaw)
         if dr.enabled:
-            surface = self._uniform(dr.surface_friction_scale)
-            pad = self._uniform(dr.pad_friction_scale)
-            mass = self._uniform(dr.cube_mass_scale)
+            surface = self._scale(dr.surface_friction_scale)
+            pad = self._scale(dr.pad_friction_scale)
+            mass = self._scale(dr.cube_mass_scale)
 
         for geom in (self._cube_geom, self._table_geom):
             m.geom_friction[geom, 0] *= surface
@@ -169,7 +185,7 @@ class UR5ePickPlaceEnv(gym.Env):
             start = int(self.np_random.integers(p.start_step[0], p.start_step[1] + 1))
             duration = int(self.np_random.integers(p.duration_steps[0], p.duration_steps[1] + 1))
             angle = self.np_random.uniform(-np.pi, np.pi)
-            force = self._uniform(magnitude) * np.array([np.cos(angle), np.sin(angle), 0.0])
+            force = self.dr_level * self._uniform(magnitude) * np.array([np.cos(angle), np.sin(angle), 0.0])
             self._pulses.append((body, start, start + duration, force))
 
     def _apply_perturbations(self) -> bool:
@@ -303,20 +319,30 @@ class UR5ePickPlaceEnv(gym.Env):
         }
 
     def _reward(self, info: dict, action: np.ndarray) -> float:
-        """Staged reward; each stage is worth more than every earlier one.
+        """Staged reward that ends in a release.
 
-        reach [0, 1] -> grasp + lift [2, 3] -> carry to goal [3, 4]
-        -> release on goal [5, 6] -> success 10.
+        reach [0, 1] -> grasp + lift [2, 3] -> carry to goal [3, 4.5], plus up to
+        1.5 for commanding the gripper open low over the goal -> resting on the
+        goal [4.5, 7.5] -> success 10. Holding at the goal with a closed command
+        earns at most 4.5.
         """
+        # The command, not the finger position: fingers cannot move until the command
+        # drops far enough to let go, so position alone gives no gradient toward release
+        open_cmd = (1.0 - action[4]) / 2.0
         if info["is_success"]:
             reward = 10.0
         elif info["has_lifted"] and info["is_placed"]:
-            opening = 1.0 - np.clip(np.mean(self.data.qpos[self._drivers]) / 0.8, 0.0, 1.0)
-            reward = 5.0 + opening
+            opening = 1.0 - np.mean(self.data.qpos[self._drivers]) / 0.8
+            released = np.clip((opening - GRASP_OPENING) / (1.0 - GRASP_OPENING), 0.0, 1.0)
+            reward = 4.5 + 1.5 * open_cmd + 1.5 * released
         elif info["is_grasped"] and info["has_lifted"]:
             cube = self.data.xpos[self._cube_body]
             target = self.data.mocap_pos[self._goal_mocap] + [0.0, 0.0, CUBE_HALF]
-            reward = 3.0 + 1.0 - np.tanh(5.0 * np.linalg.norm(cube - target))
+            dist = np.linalg.norm(cube - target)
+            # coarse term pulls from afar, fine term makes the last centimetres of lowering pay
+            reward = 3.0 + (1.0 - np.tanh(5.0 * dist)) + 0.5 * (1.0 - np.tanh(25.0 * dist))
+            if info["goal_distance"] < GOAL_TOLERANCE:
+                reward += 1.5 * open_cmd * np.clip(1.0 - info["cube_height"] / RELEASE_HEIGHT, 0.0, 1.0)
         elif info["is_grasped"]:
             reward = 2.0 + np.clip(info["cube_height"] / LIFT_HEIGHT, 0.0, 1.0)
         else:
@@ -325,6 +351,7 @@ class UR5ePickPlaceEnv(gym.Env):
 
     # ----------------------------------------------------------- observations
     def _noise(self, std: float, size: int) -> np.ndarray:
+        std *= self.dr_level
         if not self.cfg.dr.enabled or std <= 0:
             return np.zeros(size)
         return self.np_random.normal(0.0, std, size)
@@ -364,7 +391,7 @@ class UR5ePickPlaceEnv(gym.Env):
         c, dr = self.cfg, self.cfg.dr
         rgb = self.render_camera(c.camera, c.image_height, c.image_width)
         if dr.enabled and dr.rgb_noise > 0:
-            noisy = rgb + self.np_random.normal(0.0, dr.rgb_noise, rgb.shape)
+            noisy = rgb + self.np_random.normal(0.0, self.dr_level * dr.rgb_noise, rgb.shape)
             rgb = np.clip(noisy, 0, 255).astype(np.uint8)
         return rgb
 
@@ -372,8 +399,8 @@ class UR5ePickPlaceEnv(gym.Env):
         c, dr = self.cfg, self.cfg.dr
         depth = self.render_camera(c.camera, c.image_height, c.image_width, depth=True)
         if dr.enabled:
-            depth = depth + self.np_random.normal(0.0, dr.depth_noise, depth.shape)
-            depth[self.np_random.random(depth.shape) < dr.depth_dropout] = 0.0
+            depth = depth + self.np_random.normal(0.0, self.dr_level * dr.depth_noise, depth.shape)
+            depth[self.np_random.random(depth.shape) < self.dr_level * dr.depth_dropout] = 0.0
         return np.maximum(depth, 0.0).astype(np.float32)[..., None]
 
     def _get_obs(self):

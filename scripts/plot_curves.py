@@ -58,6 +58,13 @@ def main() -> None:
             ax.axvline(step, color=MUTED, lw=1, ls=":")
         top.annotate(name, (step, 0.98), xycoords=("data", "axes fraction"), color=MUTED,
                      fontsize=9, ha="right", va="top", xytext=(-3, 0), textcoords="offset points")
+    if frac := meta.get("dr_curriculum_frac"):
+        end = frac * meta["requested_timesteps"] / 1e6
+        for ax in (top, bottom):
+            ax.axvspan(0, end, color=MUTED, alpha=0.08, lw=0)
+            ax.axvline(end, color=INK, lw=1.2, ls="--")
+        top.annotate("DR curriculum ramp ends", (end, 0.04), xycoords=("data", "axes fraction"), color=INK,
+                     fontsize=9, ha="left", va="bottom", xytext=(4, 0), textcoords="offset points")
     fig.suptitle(f"{meta['algo'].upper()} on {Path(meta['config']).name}, seed {meta['seed']}: "
                  f"{meta['timesteps'] / 1e6:.1f}M steps in {meta['wall_clock_s'] / 60:.1f} min")
     args.output.parent.mkdir(parents=True, exist_ok=True)

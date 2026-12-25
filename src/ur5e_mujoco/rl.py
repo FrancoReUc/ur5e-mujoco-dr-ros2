@@ -18,6 +18,11 @@ def make_vec_env(config: str | Path, n_envs: int, subproc: bool = True) -> VecEn
     return SubprocVecEnv(factories) if subproc and n_envs > 1 else DummyVecEnv(factories)
 
 
+def curriculum_level(timesteps: int, total: int, frac: float) -> float:
+    """DR strength: linear 0 -> 1 over the first ``frac`` of training; always 1 if off."""
+    return 1.0 if frac <= 0 else min(timesteps / (frac * total), 1.0)
+
+
 def evaluate(model, venv: VecEnv, seed: int, normalize=None) -> dict:
     """One deterministic episode per sub-env; episode ``i`` is reset with ``seed + i``.
 

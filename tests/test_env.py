@@ -6,6 +6,7 @@ import pytest
 from gymnasium.utils.env_checker import check_env
 
 from ur5e_mujoco import EnvConfig, UR5ePickPlaceEnv, load_config
+from ur5e_mujoco.rl import curriculum_level, make_vec_env
 from ur5e_mujoco.scripted import ScriptedPolicy
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -248,3 +249,95 @@ def test_unknown_config_key_rejected(tmp_path):
     with pytest.raises(ValueError):
         load_config(path)
     assert not EnvConfig().dr.enabled
+
+
+def _oracle_rollout(env, seed, release=True):
+    """Rewards and infos of the scripted policy; ``release=False`` keeps the gripper shut."""
+    env.reset(seed=seed)
+    policy, closed, rewards, infos = ScriptedPolicy(env), False, [], []
+    for _ in range(env.cfg.max_episode_steps):
+        if not release:
+            policy.phase = min(policy.phase, 5)  # stay down on the goal, never retreat
+        action = policy()
+        closed |= action[4] > 0
+        if closed and not release:
+            action[4] = 1.0
+        _, reward, _, _, info = env.step(action)
+        rewards.append(reward)
+        infos.append(info)
+    return np.array(rewards), infos
+
+
+def test_release_dominates_holding(make_env):
+    env = make_env("baseline")
+    discount = 0.99 ** np.arange(200)
+    for seed in range(3):
+        released, infos = _oracle_rollout(env, seed)
+        held, held_infos = _oracle_rollout(env, seed, release=False)
+        assert infos[-1]["is_success"] and not held_infos[-1]["is_success"]
+        assert held_infos[-1]["is_grasped"] and held_infos[-1]["is_placed"]
+        assert held.max() <= 4.5
+        assert discount @ released > 1.25 * (discount @ held)
+    # Even the best non-success state, repeated forever, is worth less than success
+    info = {"is_success": False, "has_lifted": True, "is_placed": True}
+    assert env._reward(info, np.array([0, 0, 0, 0, -1.0])) <= 7.5 < 10.0
+
+
+def test_open_command_is_rewarded_only_low_over_goal(make_env):
+    env = make_env("baseline")
+    env.reset(seed=0)
+    closed, opened = np.array([0, 0, 0, 0, 1.0]), np.array([0, 0, 0, 0, -1.0])
+    carry = {"is_success": False, "has_lifted": True, "is_placed": False, "is_grasped": True,
+             "goal_distance": 0.01, "cube_height": 0.015}
+    placed = {**carry, "is_placed": True, "cube_height": 0.0}
+    for info in (carry, placed):
+        half = env._reward(info, np.zeros(5))
+        assert env._reward(info, closed) < half < env._reward(info, opened)
+    for info in ({**carry, "goal_distance": 0.2}, {**carry, "cube_height": 0.1}):
+        assert env._reward(info, opened) == env._reward(info, closed)
+
+
+def test_dropping_away_from_goal_pays_less_than_reach(make_env):
+    env = make_env("baseline")
+    env.reset(seed=0)
+    policy = ScriptedPolicy(env)
+    while policy.phase < 4:  # lifted, still over the pick-up spot
+        env.step(policy())
+    for _ in range(15):
+        _, reward, _, _, info = env.step(np.array([0, 0, 0, 0, -1.0]))
+    assert info["has_lifted"] and not info["is_grasped"] and not info["is_placed"]
+    assert reward <= 1.0
+
+
+def test_dr_curriculum_scales_physics_noise_and_pushes(make_env):
+    env = make_env("dr")
+    samples = {}
+    for level in (0.0, 0.5, 1.0):
+        env.set_dr_level(level)
+        env.reset(seed=4)
+        noise = env._noise(1.0, 2000)
+        samples[level] = (env.episode_params, [p[3] for p in env._pulses], noise.std())
+    nominal = {"surface_friction": env._nominal_friction[env._cube_geom, 0],
+               "pad_friction": env._nominal_friction[min(env._pads["left"]), 0],
+               "cube_mass": env._nominal_mass[env._cube_body]}
+    (zero, zero_push, zero_std), (half, half_push, half_std), (full, full_push, full_std) = samples.values()
+    for key, value in nominal.items():
+        assert zero[key] == pytest.approx(value)
+        assert full[key] != pytest.approx(value)
+        assert half[key] == pytest.approx((value + full[key]) / 2)
+    assert zero_std == 0 and half_std == pytest.approx(0.5, rel=0.1) and full_std == pytest.approx(1.0, rel=0.1)
+    for z, h, f in zip(zero_push, half_push, full_push):
+        assert not z.any() and np.linalg.norm(f) > 0
+        np.testing.assert_allclose(h, f / 2)
+    for key in ("cube_xy", "cube_yaw", "goal_xy"):
+        assert np.allclose(zero[key], full[key]), key
+
+
+def test_curriculum_schedule_and_full_dr_by_default(make_env):
+    assert make_env("dr").dr_level == 1.0  # evaluation envs are never scaled
+    assert [curriculum_level(t, 1000, 0.4) for t in (0, 200, 400, 900)] == [0.0, 0.5, 1.0, 1.0]
+    assert curriculum_level(0, 1000, 0.0) == 1.0
+    venv = make_vec_env(CONFIGS / "dr.yaml", 2, subproc=False)
+    venv.env_method("set_dr_level", 0.25)
+    assert venv.get_attr("dr_level") == [0.25, 0.25]
+    venv.close()

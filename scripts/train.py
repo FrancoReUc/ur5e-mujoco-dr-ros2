@@ -19,7 +19,7 @@ from stable_baselines3.common.logger import configure  # noqa: E402
 from stable_baselines3.common.utils import set_random_seed  # noqa: E402
 from stable_baselines3.common.vec_env import VecMonitor, VecNormalize  # noqa: E402
 
-from ur5e_mujoco.rl import ALGOS, METRICS, evaluate, make_vec_env  # noqa: E402
+from ur5e_mujoco.rl import ALGOS, METRICS, curriculum_level, evaluate, make_vec_env  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -98,6 +98,12 @@ class TrainingCallback(BaseCallback):
             self._save("best")
             self.saved["best"].update(metrics)
 
+    def _on_rollout_start(self) -> None:
+        if self.args.dr_curriculum_frac > 0:  # training env only; eval stays at full DR
+            level = curriculum_level(self.num_timesteps, self.args.timesteps, self.args.dr_curriculum_frac)
+            self.training_env.env_method("set_dr_level", level)
+            self.logger.record("train/dr_level", level)
+
     def _on_step(self) -> bool:
         for name, at in list(self.milestones.items()):
             if self.num_timesteps >= at:
@@ -136,9 +142,15 @@ def main() -> None:
     parser.add_argument("--eval-every", type=int, help="default: timesteps / 20")
     parser.add_argument("--eval-episodes", type=int, default=20)
     parser.add_argument("--eval-seed", type=int, default=10_000, help="model selection seeds")
+    parser.add_argument("--dr-curriculum-frac", type=float, default=0.0,
+                        help="ramp DR, noise and pushes from 0 to full over this fraction of training")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
+    if not 0.0 <= args.dr_curriculum_frac <= 1.0:
+        parser.error("--dr-curriculum-frac must be in [0, 1]")
+    if args.dr_curriculum_frac > 0 and args.algo != "ppo":
+        parser.error("--dr-curriculum-frac is only supported with ppo")
 
     ckpt_dir = ROOT / "checkpoints" / args.run_name
     run_dir = ROOT / "outputs" / "runs" / args.run_name
@@ -156,6 +168,8 @@ def main() -> None:
     train_env.seed(args.seed)
     train_env = VecNormalize(VecMonitor(train_env), norm_obs=True, norm_reward=True,
                              gamma=args.gamma, clip_obs=10.0)
+    if args.dr_curriculum_frac > 0:  # before learn() does the first reset
+        train_env.env_method("set_dr_level", 0.0)
     eval_env = make_vec_env(args.config, args.eval_episodes)
 
     params = hyperparameters(args)
@@ -166,6 +180,7 @@ def main() -> None:
     meta = {
         "run_name": args.run_name, "algo": args.algo, "config": str(args.config), "seed": args.seed,
         "requested_timesteps": args.timesteps, "n_envs": args.n_envs,
+        "dr_curriculum_frac": args.dr_curriculum_frac,
         "device": torch.cuda.get_device_name(0) if args.device == "cuda" else args.device,
         "hyperparameters": params, "vec_normalize": {"obs": True, "reward": True, "clip_obs": 10.0},
         "eval_episodes": args.eval_episodes, "eval_seed": args.eval_seed,

@@ -1,0 +1,415 @@
+{
+  "reward_used": "Milestone 3A reward (before the 3B change)",
+  "inference": "CPU; success rates can differ by a few episodes from the GPU benchmark",
+  "root_cause": {
+    "return": "Release already dominated holding (10/step vs 3.6 for dr_s0, 5.5 for baseline_s1).",
+    "gripper": "Mean gripper output while holding is above the +1 clip with std 0.21-0.26, so open commands are essentially never sampled.",
+    "reward": "The release term used measured finger opening, which does not change until the command drops far enough to break contact; opening aloft falls to the reach stage (<= 1).",
+    "dr_s0": "Holds the cube ~5.6 cm above the table, median 5.1 cm from the goal; never enters the placed stage (0 of 200 steps).",
+    "baseline_s1": "Holds the cube on the table in the goal zone (89% of nominal episodes), ~135 of 200 steps in the placed stage, never opens."
+  },
+  "runs": {
+    "dr_s0/baseline": {
+      "checkpoint": "checkpoints/dr_s0/best.zip",
+      "config": "configs/baseline.yaml",
+      "episodes": 100,
+      "eval_seed": 20000,
+      "success_rate": 0.0,
+      "grasp_rate": 1.0,
+      "lift_rate": 1.0,
+      "mean_reward": 649.0253399758329,
+      "mean_discounted_return": 249.24832030098307,
+      "reward_by_stage_per_episode": {
+        "reach": 11.062263274707519,
+        "dropped": 0.027937724669840912,
+        "grasp": 16.604154170810105,
+        "carry": 623.6022783393593,
+        "placed": 0.0,
+        "success": 0.0
+      },
+      "steps_by_stage_per_episode": {
+        "reach": 18.33,
+        "dropped": 0.03,
+        "grasp": 6.89,
+        "carry": 174.75,
+        "placed": 0.0,
+        "success": 0.0
+      },
+      "action_penalty_per_episode": -2.2712935337138433,
+      "final_step_mean": {
+        "reward": 3.590472220001946,
+        "is_grasped": 1.0,
+        "pad_contact": 1.0,
+        "is_placed": 0.0,
+        "cube_height": 0.05554246392755209,
+        "goal_distance": 0.0667030404060901,
+        "gripper_cmd": 0.996292028427124,
+        "gripper_raw_mean": 1.5211312139034272,
+        "gripper_opening": 0.46082165896836913
+      },
+      "last_20_steps_mean": {
+        "reward": 3.590832714112326,
+        "is_grasped": 1.0,
+        "pad_contact": 1.0,
+        "is_placed": 0.0,
+        "cube_height": 0.055555204266848124,
+        "goal_distance": 0.06658544179136029,
+        "gripper_cmd": 0.9950668978691101,
+        "gripper_raw_mean": 1.5082438510656357,
+        "gripper_opening": 0.46121529368931463
+      },
+      "end_state_fractions": {
+        "held_in_goal_zone_on_table": 0.0,
+        "held_above_goal_zone": 0.49,
+        "held_outside_goal_zone": 0.51,
+        "released_in_goal_zone_on_table": 0.0,
+        "released_elsewhere": 0.0
+      },
+      "median_final_goal_distance_m": 0.05127158856636363,
+      "median_final_cube_height_m": 0.057014811922274325,
+      "median_min_gripper_raw_mean_while_held_aloft": 0.8144350051879883,
+      "policy_action_std": [
+        0.5601999759674072,
+        0.46230000257492065,
+        0.5041999816894531,
+        0.5221999883651733,
+        0.2110999971628189
+      ]
+    },
+    "dr_s0/dr": {
+      "checkpoint": "checkpoints/dr_s0/best.zip",
+      "config": "configs/dr.yaml",
+      "episodes": 100,
+      "eval_seed": 20000,
+      "success_rate": 0.0,
+      "grasp_rate": 0.99,
+      "lift_rate": 0.98,
+      "mean_reward": 634.8363439486628,
+      "mean_discounted_return": 242.75320289171748,
+      "reward_by_stage_per_episode": {
+        "reach": 13.157992906577967,
+        "dropped": 0.0370322576615895,
+        "grasp": 16.61044483312496,
+        "carry": 608.1153037163607,
+        "placed": 0.0,
+        "success": 0.0
+      },
+      "steps_by_stage_per_episode": {
+        "reach": 21.1,
+        "dropped": 0.04,
+        "grasp": 6.92,
+        "carry": 170.22,
+        "placed": 0.0,
+        "success": 0.0
+      },
+      "action_penalty_per_episode": -3.0844297650624073,
+      "final_step_mean": {
+        "reward": 3.53478084353953,
+        "is_grasped": 0.98,
+        "pad_contact": 0.98,
+        "is_placed": 0.0,
+        "cube_height": 0.055286324132982935,
+        "goal_distance": 0.06566982517203723,
+        "gripper_cmd": 0.9015290707349777,
+        "gripper_raw_mean": 1.280375663638115,
+        "gripper_opening": 0.4652687831118629
+      },
+      "last_20_steps_mean": {
+        "reward": 3.5330403026936614,
+        "is_grasped": 0.978,
+        "pad_contact": 0.9790000000000001,
+        "is_placed": 0.0005,
+        "cube_height": 0.05671780348300033,
+        "goal_distance": 0.061921133810365896,
+        "gripper_cmd": 0.9151784500479698,
+        "gripper_raw_mean": 1.304325725659728,
+        "gripper_opening": 0.46565928062123296
+      },
+      "end_state_fractions": {
+        "held_in_goal_zone_on_table": 0.0,
+        "held_above_goal_zone": 0.49,
+        "held_outside_goal_zone": 0.49,
+        "released_in_goal_zone_on_table": 0.0,
+        "released_elsewhere": 0.02
+      },
+      "median_final_goal_distance_m": 0.05052588532332604,
+      "median_final_cube_height_m": 0.05531041398417434,
+      "median_min_gripper_raw_mean_while_held_aloft": 0.38107433915138245,
+      "policy_action_std": [
+        0.5601999759674072,
+        0.46230000257492065,
+        0.5041999816894531,
+        0.5221999883651733,
+        0.2110999971628189
+      ]
+    },
+    "baseline_s1/baseline": {
+      "checkpoint": "checkpoints/baseline_s1/best.zip",
+      "config": "configs/baseline.yaml",
+      "episodes": 100,
+      "eval_seed": 20000,
+      "success_rate": 0.03,
+      "grasp_rate": 1.0,
+      "lift_rate": 1.0,
+      "mean_reward": 916.1603111210884,
+      "mean_discounted_return": 330.51436557238213,
+      "reward_by_stage_per_episode": {
+        "reach": 12.023638620907212,
+        "dropped": 0.009453845228047522,
+        "grasp": 18.94086130221228,
+        "carry": 125.65217340862161,
+        "placed": 738.0206386389925,
+        "success": 24.199999999990347
+      },
+      "steps_by_stage_per_episode": {
+        "reach": 19.86,
+        "dropped": 0.01,
+        "grasp": 7.89,
+        "carry": 34.97,
+        "placed": 134.85,
+        "success": 2.42
+      },
+      "action_penalty_per_episode": -2.686454694863455,
+      "final_step_mean": {
+        "reward": 5.467738501721367,
+        "is_grasped": 0.97,
+        "pad_contact": 0.97,
+        "is_placed": 0.92,
+        "cube_height": 0.005130414072720263,
+        "goal_distance": 0.015772017052650706,
+        "gripper_cmd": 0.9248003894090653,
+        "gripper_raw_mean": 1.3225971215963364,
+        "gripper_opening": 0.47429251932221045
+      },
+      "last_20_steps_mean": {
+        "reward": 5.411828254544035,
+        "is_grasped": 0.9790000000000001,
+        "pad_contact": 0.9815,
+        "is_placed": 0.9175,
+        "cube_height": 0.005120910261583339,
+        "goal_distance": 0.015816894103118283,
+        "gripper_cmd": 0.9393467660248279,
+        "gripper_raw_mean": 1.3661159126460551,
+        "gripper_opening": 0.4734283306749974
+      },
+      "end_state_fractions": {
+        "held_in_goal_zone_on_table": 0.89,
+        "held_above_goal_zone": 0.08,
+        "held_outside_goal_zone": 0.0,
+        "released_in_goal_zone_on_table": 0.03,
+        "released_elsewhere": 0.0
+      },
+      "median_final_goal_distance_m": 0.014447599010448293,
+      "median_final_cube_height_m": 0.00429630644854866,
+      "median_min_gripper_raw_mean_while_held_aloft": 0.47537706792354584,
+      "policy_action_std": [
+        0.3244999945163727,
+        0.41609999537467957,
+        0.4521999955177307,
+        0.6690999865531921,
+        0.2581999897956848
+      ]
+    },
+    "baseline_s1/dr": {
+      "checkpoint": "checkpoints/baseline_s1/best.zip",
+      "config": "configs/dr.yaml",
+      "episodes": 100,
+      "eval_seed": 20000,
+      "success_rate": 0.07,
+      "grasp_rate": 0.91,
+      "lift_rate": 0.81,
+      "mean_reward": 596.4678655524718,
+      "mean_discounted_return": 222.29122120092663,
+      "reward_by_stage_per_episode": {
+        "reach": 39.47882256701883,
+        "dropped": 19.965295354467706,
+        "grasp": 19.759120111837383,
+        "carry": 187.04342021112996,
+        "placed": 255.4261115634138,
+        "success": 78.40000000015972
+      },
+      "steps_by_stage_per_episode": {
+        "reach": 58.96,
+        "dropped": 26.01,
+        "grasp": 8.45,
+        "carry": 52.0,
+        "placed": 46.74,
+        "success": 7.84
+      },
+      "action_penalty_per_episode": -3.6049042555554767,
+      "final_step_mean": {
+        "reward": 3.24565073161063,
+        "is_grasped": 0.45,
+        "pad_contact": 0.51,
+        "is_placed": 0.34,
+        "cube_height": 0.002555392693202912,
+        "goal_distance": 0.10793648553904481,
+        "gripper_cmd": 0.45112428795546294,
+        "gripper_raw_mean": 0.6358475328609348,
+        "gripper_opening": 0.45434490138475825
+      },
+      "last_20_steps_mean": {
+        "reward": 3.1960050297266793,
+        "is_grasped": 0.47550000000000003,
+        "pad_contact": 0.5150000000000001,
+        "is_placed": 0.332,
+        "cube_height": 0.0023133014973992236,
+        "goal_distance": 0.10750409472708071,
+        "gripper_cmd": 0.42527834489243105,
+        "gripper_raw_mean": 0.6155803712806664,
+        "gripper_opening": 0.4584318806075446
+      },
+      "end_state_fractions": {
+        "held_in_goal_zone_on_table": 0.23,
+        "held_above_goal_zone": 0.01,
+        "held_outside_goal_zone": 0.21,
+        "released_in_goal_zone_on_table": 0.08,
+        "released_elsewhere": 0.41
+      },
+      "median_final_goal_distance_m": 0.06281603974025605,
+      "median_final_cube_height_m": -0.00010775542021594295,
+      "median_min_gripper_raw_mean_while_held_aloft": 0.14173361659049988,
+      "policy_action_std": [
+        0.3244999945163727,
+        0.41609999537467957,
+        0.4521999955177307,
+        0.6690999865531921,
+        0.2581999897956848
+      ]
+    },
+    "baseline_ppo/baseline": {
+      "checkpoint": "checkpoints/baseline_ppo/best.zip",
+      "config": "configs/baseline.yaml",
+      "episodes": 100,
+      "eval_seed": 20000,
+      "success_rate": 0.95,
+      "grasp_rate": 1.0,
+      "lift_rate": 0.98,
+      "mean_reward": 1612.2955611116877,
+      "mean_discounted_return": 576.9416102983921,
+      "reward_by_stage_per_episode": {
+        "reach": 11.452286679838695,
+        "dropped": 3.5998311821467617,
+        "grasp": 19.629177686233444,
+        "carry": 46.201058000705025,
+        "placed": 8.769377641189514,
+        "success": 1524.7999999993292
+      },
+      "steps_by_stage_per_episode": {
+        "reach": 19.29,
+        "dropped": 5.08,
+        "grasp": 8.34,
+        "carry": 13.24,
+        "placed": 1.57,
+        "success": 152.48
+      },
+      "action_penalty_per_episode": -2.1561700777550397,
+      "final_step_mean": {
+        "reward": 9.527414491302508,
+        "is_grasped": 0.0,
+        "pad_contact": 0.0,
+        "is_placed": 0.97,
+        "cube_height": -0.00010775542021592518,
+        "goal_distance": 0.028182262541995195,
+        "gripper_cmd": 0.8498145182803273,
+        "gripper_raw_mean": 1.0456266399100422,
+        "gripper_opening": 0.08961857782410595
+      },
+      "last_20_steps_mean": {
+        "reward": 9.527595763839585,
+        "is_grasped": 0.0,
+        "pad_contact": 0.0,
+        "is_placed": 0.97,
+        "cube_height": -0.000107755420215925,
+        "goal_distance": 0.028182262540436084,
+        "gripper_cmd": 0.8254847561044153,
+        "gripper_raw_mean": 1.0490003195253665,
+        "gripper_opening": 0.10266522333258787
+      },
+      "end_state_fractions": {
+        "held_in_goal_zone_on_table": 0.0,
+        "held_above_goal_zone": 0.0,
+        "held_outside_goal_zone": 0.0,
+        "released_in_goal_zone_on_table": 0.97,
+        "released_elsewhere": 0.03
+      },
+      "median_final_goal_distance_m": 0.027902209035996828,
+      "median_final_cube_height_m": -0.00010775542021594295,
+      "median_min_gripper_raw_mean_while_held_aloft": 0.23248936980962753,
+      "policy_action_std": [
+        0.5491999983787537,
+        0.5321000218391418,
+        0.4366999864578247,
+        0.6916000247001648,
+        0.2921999990940094
+      ]
+    },
+    "baseline_ppo/dr": {
+      "checkpoint": "checkpoints/baseline_ppo/best.zip",
+      "config": "configs/dr.yaml",
+      "episodes": 100,
+      "eval_seed": 20000,
+      "success_rate": 0.67,
+      "grasp_rate": 0.95,
+      "lift_rate": 0.86,
+      "mean_reward": 1185.2932873521586,
+      "mean_discounted_return": 429.5883829476599,
+      "reward_by_stage_per_episode": {
+        "reach": 28.462744981061505,
+        "dropped": 11.336706939674261,
+        "grasp": 19.4805692676108,
+        "carry": 46.386593176018906,
+        "placed": 22.52267023094154,
+        "success": 1061.49999999973
+      },
+      "steps_by_stage_per_episode": {
+        "reach": 43.36,
+        "dropped": 20.13,
+        "grasp": 8.26,
+        "carry": 13.5,
+        "placed": 4.15,
+        "success": 106.15
+      },
+      "action_penalty_per_episode": -4.3959972428791225,
+      "final_step_mean": {
+        "reward": 7.002013400877556,
+        "is_grasped": 0.01,
+        "pad_contact": 0.02,
+        "is_placed": 0.73,
+        "cube_height": -0.005094297043858193,
+        "goal_distance": 0.09870287367918495,
+        "gripper_cmd": 0.2857870220020413,
+        "gripper_raw_mean": 0.3429227613285184,
+        "gripper_opening": 0.3276551885075264
+      },
+      "last_20_steps_mean": {
+        "reward": 7.207877310352176,
+        "is_grasped": 0.014499999999999999,
+        "pad_contact": 0.024499999999999997,
+        "is_placed": 0.74,
+        "cube_height": -0.00023897561016780124,
+        "goal_distance": 0.0713913806650342,
+        "gripper_cmd": 0.3558600169047713,
+        "gripper_raw_mean": 0.4359486220404506,
+        "gripper_opening": 0.32434332494380314
+      },
+      "end_state_fractions": {
+        "held_in_goal_zone_on_table": 0.01,
+        "held_above_goal_zone": 0.0,
+        "held_outside_goal_zone": 0.0,
+        "released_in_goal_zone_on_table": 0.71,
+        "released_elsewhere": 0.27
+      },
+      "median_final_goal_distance_m": 0.029958866968520292,
+      "median_final_cube_height_m": -0.00010775542021610948,
+      "median_min_gripper_raw_mean_while_held_aloft": 0.25584323704242706,
+      "policy_action_std": [
+        0.5491999983787537,
+        0.5321000218391418,
+        0.4366999864578247,
+        0.6916000247001648,
+        0.2921999990940094
+      ]
+    }
+  }
+}

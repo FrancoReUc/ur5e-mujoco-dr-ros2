@@ -120,6 +120,25 @@ Numbers: [`outputs/m3_dr_benchmark.json`](outputs/m3_dr_benchmark.json). The std
 is the sample std over 3 seeds; with outcomes this split, read the per-seed values.
 Training curves evaluate each group on its own training config.
 
+## Release reward and DR curriculum (1-seed pilot)
+
+The table above used the earlier reward. In it, `dr_s0` and `baseline_s1` held the
+cube because the policy's gripper output had saturated closed and the release term
+only looked at finger position, which gives no gradient until the fingers let go
+([diagnosis](outputs/dr_v2_diagnosis.json)). The reward now pays for an open
+*command* low over the goal. `train.py --dr-curriculum-frac 0.35` ramps DR, noise
+and pushes from zero; evaluation always runs at full strength.
+
+**The pilot failed: `dr_v2_s0` scores 0% nominal and 0% under DR** (100 episodes;
+lift 95% / 94%). It lifts the cube and holds it high, about 0.32 m from the goal,
+as `dr_s1` and `dr_s2` did before. It never reaches the release stage, so the
+release change is covered by unit tests only, not by a trained policy. Numbers:
+[`outputs/dr_v2_pilot_eval.json`](outputs/dr_v2_pilot_eval.json). The GIF shows
+three failed episodes picked for strong pushes.
+
+![Pilot curves](outputs/dr_v2_pilot_curves.png)
+![Pilot rollout](outputs/dr_v2_pilot_rollout.gif)
+
 ## Environment
 
 ```python
@@ -135,7 +154,7 @@ obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
 | Action (5,) | end-effector `dx, dy, dz, dyaw` and gripper, in [-1, 1]; tool points down, joints driven through IK |
 | State (40,) | joints, end effector, gripper, cube, goal and relative vectors (see `_state_obs`) |
 | Images | optional `rgb` and `depth` (metres) via `use_rgb` / `use_depth`; obs becomes a dict |
-| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry [3, 4], placed [5, 6], success 10 |
+| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry [3, 4.5] (+1.5 for an open command low over the goal), placed [4.5, 7.5], success 10 |
 | Grasp | both pads press opposite side faces of the cube (contact alone does not count) |
 | Cameras | `camera:` `overhead` (default), `front_rgbd` (arm does not hide the cube before the grasp) or `scene` |
 | Success | `info["is_success"]`: cube was lifted, now rests in the goal zone, released |
