@@ -95,9 +95,15 @@ def _episode(seed: int) -> dict:
     }
 
 
-def diagnose(checkpoint: Path, config: str, seed: int = 20_000, episodes: int = 100, workers: int = 12) -> dict:
-    with mp.get_context("spawn").Pool(workers, _init, (str(checkpoint), str(ROOT / config))) as pool:
-        eps = pool.map(_episode, range(seed, seed + episodes))
+def diagnose(checkpoint: Path, config: str, seed: int = 20_000, episodes: int = 100, workers: int = 1) -> dict:
+    seeds = range(seed, seed + episodes)
+    if workers == 1:  # default: stay in this process, a large pool can exhaust memory
+        _init(str(checkpoint), str(ROOT / config))
+        eps = [_episode(s) for s in seeds]
+        ENV.close()
+    else:
+        with mp.get_context("spawn").Pool(workers, _init, (str(checkpoint), str(ROOT / config))) as pool:
+            eps = pool.map(_episode, seeds)
     mean = lambda values: float(np.mean(values))  # noqa: E731
     keys = eps[0]["final"]
     final_height = np.array([e["final"]["cube_height"] for e in eps])

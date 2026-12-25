@@ -156,6 +156,25 @@ episodes picked for strong pushes.
 ![v3 curves](outputs/dr_v3_curves.png)
 ![v3 rollout](outputs/dr_v3_rollout.gif)
 
+## Milestone 3D: lowering and release reward (`dr_v4_s0`)
+
+The reward now pays for lowering onto the goal. PPO on `dr.yaml`, 8.0M steps,
+DR curriculum over the first 2.0M, `--ent-coef 0.01`, 17.2 min, one training
+seed. 100 episodes per config (seeds 20000-20099):
+
+| Checkpoint | Nominal success | Full DR + pushes success |
+|---|---|---|
+| `best` (2.0M steps) | 91% | 77% |
+| `latest` (8.0M steps) | 97% | 81% |
+
+This is not a DR-vs-baseline comparison: the earlier runs above used a different
+reward and fewer steps. Under full DR, `best` reaches success in 91 episodes but
+keeps it to the end in 77. In 13 of the 14 lost episodes the push on the cube was
+still active or pending at first success.
+
+![v4 training](outputs/dr_v4_curves.png)
+![v4 rollout](outputs/dr_v4_rollout.gif)
+
 ## Environment
 
 ```python
@@ -171,7 +190,7 @@ obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
 | Action (5,) | end-effector `dx, dy, dz, dyaw` and gripper, in [-1, 1]; tool points down, joints driven through IK |
 | State (40,) | joints, end effector, gripper, cube, goal and relative vectors (see `_state_obs`) |
 | Images | optional `rgb` and `depth` (metres) via `use_rgb` / `use_depth`; obs becomes a dict |
-| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry (3, 7.6) (includes up to 0.5 for an open command low over the goal), placed [7.7, 9.3], success 10 |
+| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry (3, 10.5) (includes lowering over the goal and an open command when low), placed [10.5, 11.5], success 15 |
 | Grasp | both pads press opposite side faces of the cube (contact alone does not count) |
 | Cameras | `camera:` `overhead` (default), `front_rgbd` (arm does not hide the cube before the grasp) or `scene` |
 | Success | `info["is_success"]`: cube was lifted, now rests in the goal zone, released |

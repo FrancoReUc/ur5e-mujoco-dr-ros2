@@ -36,11 +36,16 @@ POS_STEP = 0.02  # m per control step at |action| = 1
 YAW_STEP = 0.15  # rad per control step at |action| = 1
 LIFT_HEIGHT = 0.08  # m above the resting height
 GOAL_TOLERANCE = 0.05  # m, horizontal
-RELEASE_HEIGHT = 0.04  # m, below this an open command over the goal is rewarded
+RELEASE_HEIGHT = 0.06  # m, below this an open command over the goal is rewarded
+RELEASE_WEIGHT = 1.0
+LOWER_WEIGHT = 2.2  # pays for descending onto the goal
+LOWER_FULL_RADIUS = GOAL_TOLERANCE  # m, horizontal: full lowering reward inside this
+LOWER_RADIUS = 0.08  # m, horizontal: none outside this
 GRASP_OPENING = 0.5  # gripper opening fraction that still touches the cube
 CARRY_BASE = 2.85  # smallest round offset keeping the worst carry state above grasp/lift (3.0)
 CARRY_MAX_HEIGHT = 0.18  # m, cube height above rest beyond which carrying is penalized
-PLACED_BASE = 7.7  # above the best carry state (< 7.6)
+PLACED_BASE = 10.5  # above the best carry state (< 10.5)
+SUCCESS_REWARD = 15.0  # ~1.4x holding the cube shut on the goal
 
 
 class UR5ePickPlaceEnv(gym.Env):
@@ -324,19 +329,20 @@ class UR5ePickPlaceEnv(gym.Env):
     def _reward(self, info: dict, action: np.ndarray) -> float:
         """Staged reward that ends in a release.
 
-        reach [0, 1] -> grasp + lift [2, 3] -> carry to goal (3, 7.6) -> resting on
-        the goal [7.7, 9.3] -> success 10. Carrying pays mostly for closing the
-        horizontal distance (wide term), then for lowering onto the goal (fine term).
+        reach [0, 1] -> grasp + lift [2, 3] -> carry to goal (3, 10.5) -> resting on
+        the goal [10.5, 11.5] -> success 15. Carrying pays mostly for closing the
+        horizontal distance, then for lowering once over the goal, then for an
+        open command when low enough.
         """
         # The command, not the finger position: fingers cannot move until the command
         # drops far enough to let go, so position alone gives no gradient toward release
         open_cmd = (1.0 - action[4]) / 2.0
         if info["is_success"]:
-            reward = 10.0
+            reward = SUCCESS_REWARD
         elif info["has_lifted"] and info["is_placed"]:
             opening = 1.0 - np.mean(self.data.qpos[self._drivers]) / 0.8
             released = np.clip((opening - GRASP_OPENING) / (1.0 - GRASP_OPENING), 0.0, 1.0)
-            reward = PLACED_BASE + 0.8 * open_cmd + 0.8 * released
+            reward = PLACED_BASE + 0.5 * open_cmd + 0.5 * released
         elif info["is_grasped"] and info["has_lifted"]:
             cube = self.data.xpos[self._cube_body]
             target = self.data.mocap_pos[self._goal_mocap] + [0.0, 0.0, CUBE_HALF]
@@ -345,8 +351,11 @@ class UR5ePickPlaceEnv(gym.Env):
                       + 3.0 * (1.0 - np.tanh(2.0 * info["goal_distance"]))  # wide: pulls from anywhere
                       + 1.5 * (1.0 - np.tanh(10.0 * dist))  # fine: lower onto the goal
                       - 0.25 * np.clip((info["cube_height"] - CARRY_MAX_HEIGHT) / 0.1, 0.0, 1.0))
+            over_goal = np.clip((LOWER_RADIUS - info["goal_distance"]) / (LOWER_RADIUS - LOWER_FULL_RADIUS),
+                                0.0, 1.0)
+            reward += LOWER_WEIGHT * over_goal * (1.0 - np.tanh(12.0 * max(info["cube_height"], 0.0)))
             if info["goal_distance"] < GOAL_TOLERANCE:
-                reward += 0.5 * open_cmd * np.clip(1.0 - info["cube_height"] / RELEASE_HEIGHT, 0.0, 1.0)
+                reward += RELEASE_WEIGHT * open_cmd * np.clip(1.0 - info["cube_height"] / RELEASE_HEIGHT, 0.0, 1.0)
         elif info["is_grasped"]:
             reward = 2.0 + np.clip(info["cube_height"] / LIFT_HEIGHT, 0.0, 1.0)
         else:

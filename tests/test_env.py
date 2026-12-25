@@ -6,7 +6,8 @@ import pytest
 from gymnasium.utils.env_checker import check_env
 
 from ur5e_mujoco import EnvConfig, UR5ePickPlaceEnv, load_config
-from ur5e_mujoco.env import CUBE_HALF, GOAL_TOLERANCE, TABLE_Z, WORKSPACE_HIGH, WORKSPACE_LOW
+from ur5e_mujoco.env import (CUBE_HALF, GOAL_TOLERANCE, LOWER_RADIUS, PLACED_BASE, SUCCESS_REWARD, TABLE_Z,
+                             WORKSPACE_HIGH, WORKSPACE_LOW)
 from ur5e_mujoco.rl import curriculum_level, make_vec_env
 from ur5e_mujoco.scripted import ScriptedPolicy
 
@@ -277,12 +278,12 @@ def test_release_dominates_holding(make_env):
         held, held_infos = _oracle_rollout(env, seed, release=False)
         assert infos[-1]["is_success"] and not held_infos[-1]["is_success"]
         assert held_infos[-1]["is_grasped"] and held_infos[-1]["is_placed"]
-        assert held.max() <= 7.7
+        assert held.max() <= PLACED_BASE
         print(f"discounted released {discount @ released:.1f} held {discount @ held:.1f}")
-        assert discount @ released > 1.1 * (discount @ held)
+        assert discount @ released > 1.2 * (discount @ held)
     # Even the best non-success state, repeated forever, is worth less than success
     info = {"is_success": False, "has_lifted": True, "is_placed": True}
-    assert env._reward(info, np.array([0, 0, 0, 0, -1.0])) <= 9.3 < 10.0
+    assert env._reward(info, np.array([0, 0, 0, 0, -1.0])) <= PLACED_BASE + 1.0 < SUCCESS_REWARD
 
 
 def test_open_command_is_rewarded_only_low_over_goal(make_env):
@@ -381,6 +382,46 @@ def test_carry_sits_between_grasp_and_placed(make_env):
     assert env._reward(info, action) > grasp_max == pytest.approx(3.0)
 
     carry = [_carry_reward(env, d, h, cmd) for d in (0.0, 0.02, 0.049, 0.05, 0.1)
-             for h in (0.0, 0.01, 0.02, 0.05) for cmd in (-1.0, 1.0) if not (d < 0.05 and h < 0.01)]
+             for h in (0.0, 0.01, 0.02, 0.05, 0.125) for cmd in (-1.0, 1.0) if not (d < 0.05 and h < 0.01)]
     placed = _carry_reward(env, 0.0, 0.0, cmd=1.0)
-    assert max(carry) < placed < 10.0
+    assert max(carry) < placed < SUCCESS_REWARD
+
+
+def test_lowering_over_goal_is_a_strong_reward_jump(make_env):
+    env = make_env("baseline")
+    env.reset(seed=0)
+    for d in (0.0, 0.03, 0.049):
+        hover, low = _carry_reward(env, d, 0.13), _carry_reward(env, d, 0.02)
+        assert low - hover > 2.0, (d, hover, low)
+        heights = [_carry_reward(env, d, h) for h in np.linspace(0.15, 0.01, 29)]
+        assert np.all(np.diff(heights) > 0)
+    # no lowering bonus away from the goal: the same small slope with or without it
+    far = LOWER_RADIUS + 0.01
+    assert _carry_reward(env, far, 0.02) - _carry_reward(env, far, 0.13) < 1.0
+    # lowering short of the goal never beats hovering over it and then lowering
+    assert _carry_reward(env, 0.0, 0.02) > _carry_reward(env, 0.1, 0.02) + 2.0
+
+
+def test_discounted_return_prefers_release_to_every_stall(make_env):
+    env = make_env("baseline")
+    env.reset(seed=0)
+    discount = 0.99 ** np.arange(200)
+
+    def scripted(seed, stop_phase=None, open_after=None):
+        env.reset(seed=seed)
+        policy, rewards = ScriptedPolicy(env), []
+        for _ in range(200):
+            if stop_phase is not None:
+                policy.phase = min(policy.phase, stop_phase)
+            action = policy()
+            if open_after is not None and policy.phase >= open_after:
+                action = np.array([0, 0, 0, 0, -1.0])
+            rewards.append(env.step(action)[1])
+        return float(discount @ np.array(rewards))
+
+    for seed in range(3):
+        release = scripted(seed)
+        stalls = {"hover_over_goal": scripted(seed, stop_phase=4), "never_lift": scripted(seed, stop_phase=2),
+                  "hold_at_pickup": scripted(seed, stop_phase=3), "drop_at_pickup": scripted(seed, open_after=4)}
+        print(f"seed {seed}: release {release:.0f} " + " ".join(f"{k} {v:.0f}" for k, v in stalls.items()))
+        assert release > 1.25 * max(stalls.values())
