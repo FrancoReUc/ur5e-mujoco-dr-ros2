@@ -51,6 +51,9 @@
 
     <!-- Fixed RGB-D sensor above the workspace, slightly tilted toward the robot -->
     <camera name="overhead" pos="0.68 0 1.6" xyaxes="0 1 0 -0.977 0 0.212" fovy="42"/>
+    <!-- Fixed front RGB-D sensor, about 30 degrees down, looking back at the robot: it sees
+         the cube under the wrist and between the fingers, which the overhead view cannot -->
+    <camera name="front_rgbd" pos="1.15 0 0.85" xyaxes="0 1 0 -0.529 0 0.849" fovy="45"/>
     <!-- Third-person view for previews and videos -->
     <camera name="scene" pos="1.45 -1.05 1.25" xyaxes="0.67 0.74 0 -0.29 0.26 0.92" fovy="40"/>
   </worldbody>

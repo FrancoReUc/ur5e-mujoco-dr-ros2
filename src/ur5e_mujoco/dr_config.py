@@ -25,7 +25,13 @@ class DRConfig:
     rgb_noise: float = 4.0  # intensity levels out of 255
     depth_noise: float = 0.003  # m
     depth_dropout: float = 0.005  # fraction of pixels returning 0
-    # Initial poses, in world x/y metres
+
+
+@dataclass
+class PoseConfig:
+    """Initial cube and goal poses (world x/y in metres), independent of DR."""
+
+    randomize: bool = True  # False: use nominal_cube_pos / nominal_goal_pos, zero yaw
     cube_x: Range = (0.38, 0.55)
     cube_y: Range = (-0.22, -0.02)
     cube_yaw: Range = (-0.7854, 0.7854)
@@ -56,6 +62,7 @@ class EnvConfig:
     image_width: int = 128
     nominal_cube_pos: tuple[float, float] = (0.46, -0.12)
     nominal_goal_pos: tuple[float, float] = (0.46, 0.15)
+    poses: PoseConfig = field(default_factory=PoseConfig)
     dr: DRConfig = field(default_factory=DRConfig)
     perturbation: PerturbationConfig = field(default_factory=PerturbationConfig)
 
@@ -69,6 +76,7 @@ def _build(cls, data: dict):
 
 def load_config(path: str | Path) -> EnvConfig:
     data = yaml.safe_load(Path(path).read_text()) or {}
+    poses = _build(PoseConfig, data.pop("poses", {}))
     dr = _build(DRConfig, data.pop("dr", {}))
     perturbation = _build(PerturbationConfig, data.pop("perturbation", {}))
-    return _build(EnvConfig, {**data, "dr": dr, "perturbation": perturbation})
+    return _build(EnvConfig, {**data, "poses": poses, "dr": dr, "perturbation": perturbation})

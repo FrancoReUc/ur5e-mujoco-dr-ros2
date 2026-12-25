@@ -124,7 +124,7 @@ class UR5ePickPlaceEnv(gym.Env):
         return float(self.np_random.uniform(*bounds))
 
     def _randomize(self) -> None:
-        m, dr = self.model, self.cfg.dr
+        m, dr, poses = self.model, self.cfg.dr, self.cfg.poses
         m.geom_friction[:] = self._nominal_friction
         m.body_mass[:] = self._nominal_mass
         m.body_inertia[:] = self._nominal_inertia
@@ -133,13 +133,15 @@ class UR5ePickPlaceEnv(gym.Env):
         yaw = 0.0
         cube_xy = np.array(self.cfg.nominal_cube_pos, dtype=float)
         goal_xy = np.array(self.cfg.nominal_goal_pos, dtype=float)
+        # Poses are drawn first, so a seed gives the same layout with or without DR
+        if poses.randomize:
+            cube_xy = np.array([self._uniform(poses.cube_x), self._uniform(poses.cube_y)])
+            goal_xy = np.array([self._uniform(poses.goal_x), self._uniform(poses.goal_y)])
+            yaw = self._uniform(poses.cube_yaw)
         if dr.enabled:
             surface = self._uniform(dr.surface_friction_scale)
             pad = self._uniform(dr.pad_friction_scale)
             mass = self._uniform(dr.cube_mass_scale)
-            cube_xy = np.array([self._uniform(dr.cube_x), self._uniform(dr.cube_y)])
-            goal_xy = np.array([self._uniform(dr.goal_x), self._uniform(dr.goal_y)])
-            yaw = self._uniform(dr.cube_yaw)
 
         for geom in (self._cube_geom, self._table_geom):
             m.geom_friction[geom, 0] *= surface
@@ -193,7 +195,9 @@ class UR5ePickPlaceEnv(gym.Env):
             mujoco.mj_kinematics(m, d)
             mujoco.mj_comPos(m, d)
             rot = d.site_xmat[self._site].reshape(3, 3)
-            err_rot = 0.5 * sum(np.cross(rot[:, i], target[:, i]) for i in range(3))
+            # 0.5 * sum_i cross(rot[:, i], target[:, i]), written without np.cross (hot path)
+            r = target @ rot.T
+            err_rot = 0.5 * np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]])
             err = np.concatenate([pos - d.site_xpos[self._site], err_rot])
             if np.linalg.norm(err) < 1e-4:
                 break
@@ -255,11 +259,31 @@ class UR5ePickPlaceEnv(gym.Env):
                     touching[side] |= bool(pair & pads)
         return touching["left"], touching["right"]
 
+    def _is_pinched(self) -> bool:
+        """Both pads press on opposite sides of the cube.
+
+        Contact alone is not enough: half-closed pads resting on top of the cube
+        touch it with both sides and would otherwise be rewarded as a grasp.
+        """
+        normals = {side: np.zeros(3) for side in self._pads}
+        for i in range(self.data.ncon):
+            contact = self.data.contact[i]
+            g1, g2 = (int(g) for g in contact.geom)
+            if self._cube_geom not in (g1, g2):
+                continue
+            other, sign = (g2, -1.0) if g1 == self._cube_geom else (g1, 1.0)
+            for side, pads in self._pads.items():
+                if other in pads and abs(contact.frame[2]) < 0.5:  # a side face, not top/bottom
+                    normals[side] += sign * contact.frame[:3]  # oriented pad -> cube
+        left, right = normals["left"], normals["right"]
+        scale = np.linalg.norm(left) * np.linalg.norm(right)
+        return bool(scale > 0 and left @ right < -0.5 * scale)
+
     def _get_info(self, perturbed: bool) -> dict:
         cube = self.data.xpos[self._cube_body]
         goal = self.data.mocap_pos[self._goal_mocap]
         left, right = self._pad_contacts()
-        grasped = left and right
+        grasped = left and right and self._is_pinched()
         height = float(cube[2] - TABLE_Z - CUBE_HALF)
         if grasped and height >= LIFT_HEIGHT:
             self._has_lifted = True

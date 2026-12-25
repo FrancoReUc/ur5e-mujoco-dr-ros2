@@ -1,8 +1,16 @@
-# Baseline: fixed cube/goal poses, nominal physics, clean sensors, no pushes.
+# Baseline: randomized poses, nominal physics, clean sensors, no pushes.
 max_episode_steps: 200
 frame_skip: 25
 use_rgb: false
 use_depth: false
+# Initial cube/goal poses: identical in baseline.yaml and dr.yaml.
+poses:
+  randomize: true
+  cube_x: [0.38, 0.55]
+  cube_y: [-0.22, -0.02]
+  cube_yaw: [-0.7854, 0.7854]
+  goal_x: [0.38, 0.55]
+  goal_y: [0.06, 0.24]
 dr:
   enabled: false
 perturbation:

@@ -9,3 +9,5 @@ runs/
 outputs/*.mp4
 outputs/*.log
 MUJOCO_LOG.TXT
+outputs/tb/
+outputs/runs/

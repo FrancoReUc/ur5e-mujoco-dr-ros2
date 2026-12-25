@@ -1,0 +1,28 @@
+{
+  "algo": "ppo",
+  "train_timesteps": 3004416,
+  "train_seed": 0,
+  "train_wall_clock_s": 399.6,
+  "checkpoint": "checkpoints/baseline_ppo/best.zip",
+  "checkpoint_timesteps": 3000000,
+  "episodes": 20,
+  "eval_seed": 20000,
+  "results": {
+    "nominal": {
+      "config": "configs/baseline.yaml",
+      "success_rate": 0.95,
+      "grasp_rate": 1.0,
+      "lift_rate": 1.0,
+      "mean_reward": 1612.1693046312025,
+      "mean_ep_len": 200.0
+    },
+    "dr_perturbed": {
+      "config": "configs/dr.yaml",
+      "success_rate": 0.75,
+      "grasp_rate": 1.0,
+      "lift_rate": 0.95,
+      "mean_reward": 1261.1137667583566,
+      "mean_ep_len": 188.95
+    }
+  }
+}
