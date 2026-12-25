@@ -47,7 +47,8 @@ Each run writes `early` (~15%), `mid` (~50%), `best` (eval success, then reward)
 and `latest` checkpoints with their VecNormalize statistics to
 `checkpoints/<run>/`, CSV/JSON logs to `outputs/runs/<run>/` and TensorBoard
 logs to `outputs/tb/<run>/`. None of these are tracked by git. Model selection
-uses seeds from 10000; `eval.py` defaults to seeds from 20000.
+uses seeds from 10000; `eval.py` defaults to seeds from 20000 and to one process on
+the CPU (`--n-envs`, `--device` to change).
 
 ### Baseline result
 
@@ -175,6 +176,57 @@ still active or pending at first success.
 ![v4 training](outputs/dr_v4_curves.png)
 ![v4 rollout](outputs/dr_v4_rollout.gif)
 
+## Milestone 4: closed-loop RGB-D perception
+
+The `dr_v4_s0/latest` policy (not retrained) runs with the cube information
+estimated from the `front_rgbd` camera (640x480) instead of the simulator state.
+100 episodes per config, seeds 20000-20099:
+
+| Observation | Nominal success | Full DR + pushes success |
+|---|---|---|
+| Privileged state | 97% | 81% |
+| **RGB-D closed loop** | **92%** | **74%** |
+| Ablation: cube position only replaced (leaky) | 96% | 79% |
+
+| RGB-D closed loop | Nominal | Full DR + pushes |
+|---|---|---|
+| Grasp / lift rate | 100% / 100% | 98% / 97% |
+| Cube error before grasp, unoccluded, median / mean | 0.54 / 0.59 mm | 0.71 / 1.01 mm |
+| Cube error while grasped (estimate fed to policy), median / mean | 1.7 / 3.6 mm | 8.5 / 9.0 mm |
+| Detection rate before grasp | 100% | 100% |
+| Render (+ simulated sensor noise) / estimator / policy, ms per step | 2.3 / 1.5 / 0.3 | 14.0 / 1.8 / 0.5 |
+
+Images are rendered on a GPU (EGL, RTX 4070 SUPER); the estimator and the policy
+run on the CPU. Latencies are from one run on one machine.
+
+How it works (`src/ur5e_mujoco/perception.py`):
+
+- Red pixels are back-projected with the depth image, then an upright 4 cm cube
+  is fitted to the points (centre and yaw).
+- Grasp flag from proprioception only: gripper commanded shut, fingers stalled
+  at the cube's width, last estimate near the end effector. While held, the cube
+  follows the end effector. The simulator's contact or grasp flags are not used.
+- Position, `cube - ee` and `goal - cube` come from the estimate, the quaternion
+  from the fitted yaw, and the velocity is zero. The estimator never receives the
+  simulator; a test scrambles the ground-truth slots and checks that the output
+  does not change.
+
+The ablation row still sees ground truth through the quaternion, velocity and
+relative vectors, so it is not a perception result. The gap between it and the
+closed-loop row is 4-5 points; which of those slots causes it was not isolated,
+and 100 episodes are too few to call a gap of this size significant.
+
+Limits: the estimator assumes a known cube size and colour, an upright cube and
+an exactly calibrated static camera. `dr.yaml` does not randomize lighting,
+colours or the camera pose. These numbers say nothing about a real camera.
+
+```bash
+python scripts/eval_rgbd.py   # one process; JSON, figure and GIF in outputs/
+```
+
+![RGB-D comparison](outputs/m4_rgbd_comparison.png)
+![RGB-D rollout](outputs/m4_rgbd_rollout.gif)
+
 ## Environment
 
 ```python
@@ -208,8 +260,8 @@ the same ranges, and a given seed yields the same layout in both.
 
 ```
 assets/             UR5e and 2F-85 from MuJoCo Menagerie (licenses included)
-src/ur5e_mujoco/    scene.xml, env.py, dr_config.py, rl.py, scripted.py (solvability check)
+src/ur5e_mujoco/    scene.xml, env.py, perception.py, dr_config.py, rl.py, scripted.py (solvability check)
 configs/            baseline.yaml, dr.yaml
-scripts/            train.py, eval.py, plot_curves.py, camera_preview.py, smoke_test.py
-tests/              test_env.py, test_rl.py
+scripts/            train.py, eval.py, eval_rgbd.py, plot_curves.py, camera_preview.py, smoke_test.py
+tests/              test_env.py, test_rl.py, test_perception.py
 ```

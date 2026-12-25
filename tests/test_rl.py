@@ -1,8 +1,10 @@
+import multiprocessing
 from pathlib import Path
 
 import numpy as np
+import pytest
 
-from ur5e_mujoco.rl import METRICS, evaluate, make_vec_env
+from ur5e_mujoco.rl import METRICS, evaluate, evaluate_chunked, make_vec_env
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
@@ -21,3 +23,13 @@ def test_evaluate_reports_metrics_and_is_repeatable():
     assert first == second
     assert first["success_rate"] == first["lift_rate"] == 0.0
     assert first["mean_ep_len"] == 200
+
+
+def test_chunked_evaluation_stays_in_one_process_and_matches_batched():
+    venv = make_vec_env(CONFIGS / "dr.yaml", 3, subproc=False)
+    batched = evaluate(Idle(), venv, seed=5)
+    venv.close()
+    before = len(multiprocessing.active_children())
+    chunked = evaluate_chunked(Idle(), CONFIGS / "dr.yaml", seed=5, episodes=3)
+    assert len(multiprocessing.active_children()) == before
+    assert chunked == pytest.approx(batched)

@@ -56,6 +56,23 @@ def evaluate(model, venv: VecEnv, seed: int, normalize=None) -> dict:
     }
 
 
+def evaluate_chunked(model, config: str | Path, seed: int, episodes: int, n_envs: int = 1, normalize=None) -> dict:
+    """``evaluate`` over ``episodes`` episodes, at most ``n_envs`` at a time in this process.
+
+    Episode ``i`` is still reset with ``seed + i``. One process by default: a
+    worker per episode exhausts memory.
+    """
+    totals = dict.fromkeys(METRICS, 0.0)
+    for start in range(0, episodes, n_envs):
+        n = min(n_envs, episodes - start)
+        venv = make_vec_env(config, n, subproc=False)
+        metrics = evaluate(model, venv, seed + start, normalize)
+        venv.close()
+        for key in METRICS:
+            totals[key] += metrics[key] * n
+    return {key: value / episodes for key, value in totals.items()}
+
+
 def load_policy(checkpoint: str | Path, algo: str, device: str = "cuda"):
     """Load ``<name>.zip`` and, if present, ``<name>_vecnormalize.pkl`` beside it."""
     checkpoint = Path(checkpoint)

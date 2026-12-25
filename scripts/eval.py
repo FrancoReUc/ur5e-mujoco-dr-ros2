@@ -12,7 +12,7 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 from ur5e_mujoco import UR5ePickPlaceEnv  # noqa: E402
-from ur5e_mujoco.rl import ALGOS, evaluate, load_policy, make_vec_env  # noqa: E402
+from ur5e_mujoco.rl import ALGOS, evaluate_chunked, load_policy  # noqa: E402
 
 
 def record(model, normalize, config, seeds, path: Path) -> None:
@@ -55,7 +55,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="JSON file")
     parser.add_argument("--video", type=Path, help=".gif or .mp4, recorded on the first config")
     parser.add_argument("--video-episodes", type=int, default=3)
-    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--n-envs", type=int, default=1,
+                        help="episodes simulated at once, all in this process; does not change seeds")
+    parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
 
     checkpoint = Path(args.checkpoint)
@@ -71,9 +73,8 @@ def main() -> None:
     model, normalize = load_policy(checkpoint, algo, args.device)
     results = {}
     for label, config in zip(labels, args.config):
-        venv = make_vec_env(config, args.episodes)
-        results[label] = {"config": str(config), **evaluate(model, venv, args.seed, normalize)}
-        venv.close()
+        metrics = evaluate_chunked(model, config, args.seed, args.episodes, args.n_envs, normalize)
+        results[label] = {"config": str(config), **metrics}
         print(label, json.dumps(results[label]))
 
     report = {

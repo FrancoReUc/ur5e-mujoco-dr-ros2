@@ -21,7 +21,7 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 from ur5e_mujoco import UR5ePickPlaceEnv  # noqa: E402
-from ur5e_mujoco.rl import METRICS, evaluate, load_policy, make_vec_env  # noqa: E402
+from ur5e_mujoco.rl import METRICS, evaluate_chunked, load_policy  # noqa: E402
 
 GROUPS = {"baseline": ["baseline_ppo", "baseline_s1", "baseline_s2"], "dr": ["dr_s0", "dr_s1", "dr_s2"]}
 NAMES = {"baseline": "Baseline", "dr": "DR"}
@@ -33,19 +33,6 @@ INK, MUTED, GRID = "#1a1a1a", "#666666", "#e4e4e4"
 
 
 # ------------------------------------------------------------------ evaluation
-def evaluate_chunked(model, normalize, config: str, seed: int, episodes: int, n_envs: int) -> dict:
-    """``rl.evaluate`` in batches; episode ``i`` is still reset with ``seed + i``."""
-    totals = dict.fromkeys(METRICS, 0.0)
-    for start in range(0, episodes, n_envs):
-        n = min(n_envs, episodes - start)
-        venv = make_vec_env(ROOT / config, n)
-        metrics = evaluate(model, venv, seed + start, normalize)
-        venv.close()
-        for key in METRICS:
-            totals[key] += metrics[key] * n
-    return {key: value / episodes for key, value in totals.items()}
-
-
 def aggregate(runs: dict) -> dict:
     out = {}
     for group, names in GROUPS.items():
@@ -70,7 +57,7 @@ def benchmark(args) -> dict:
             model, normalize = load_policy(checkpoint, meta["algo"], args.device)
             results = {}
             for label, config in CONFIGS.items():
-                results[label] = evaluate_chunked(model, normalize, config, args.seed, args.episodes, args.n_envs)
+                results[label] = evaluate_chunked(model, ROOT / config, args.seed, args.episodes, args.n_envs, normalize)
                 print(f"{name:13s} {label:13s} {json.dumps(results[label])}", flush=True)
             final = end_state(model, normalize, CONFIGS["nominal"], args.seed, 20)
             print(f"{name:13s} end state     {json.dumps(final)}", flush=True)
@@ -288,7 +275,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--episodes", type=int, default=100)
     parser.add_argument("--seed", type=int, default=20_000, help="episode i uses seed + i")
-    parser.add_argument("--n-envs", type=int, default=20, help="parallel eval envs; does not change seeds")
+    parser.add_argument("--n-envs", type=int, default=1, help="eval envs in this process; does not change seeds")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--gif-episodes", type=int, default=3)
     parser.add_argument("--output", type=Path, default=ROOT / "outputs" / "m3_dr_benchmark.json")
