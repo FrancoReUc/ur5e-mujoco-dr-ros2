@@ -1,0 +1,57 @@
+<mujoco model="ur5e_pick_place">
+  <!-- Contact settings follow the Robotiq 2F-85 model (needed for stable grasps). -->
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10"/>
+  <statistic center="0.3 0 0.5" extent="1.2"/>
+
+  <visual>
+    <global offwidth="1280" offheight="960"/>
+    <headlight diffuse="0.5 0.5 0.5" ambient="0.35 0.35 0.35" specular="0.1 0.1 0.1"/>
+    <map znear="0.02" zfar="10"/>
+    <quality shadowsize="4096"/>
+  </visual>
+
+  <asset>
+    <model name="robot" file="../../assets/universal_robots_ur5e/ur5e_2f85.xml"/>
+    <texture type="skybox" builtin="gradient" rgb1="0.55 0.65 0.75" rgb2="0.1 0.12 0.15" width="256" height="1536"/>
+    <texture name="floor" type="2d" builtin="checker" rgb1="0.25 0.27 0.3" rgb2="0.2 0.22 0.25" width="256" height="256"/>
+    <material name="floor" texture="floor" texrepeat="4 4" texuniform="true"/>
+    <material name="table" rgba="0.72 0.56 0.38 1"/>
+    <material name="table_leg" rgba="0.25 0.25 0.27 1"/>
+    <material name="cube" rgba="0.85 0.12 0.1 1"/>
+    <material name="goal" rgba="0.1 0.75 0.25 1"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0.3 -0.6 2.0" dir="0 0.3 -1" diffuse="0.5 0.5 0.5"/>
+    <geom name="floor" type="plane" size="3 3 0.05" material="floor"/>
+
+    <!-- Table top surface is at z = 0.40 -->
+    <body name="table" pos="0.3 0 0">
+      <geom name="table_top" type="box" size="0.5 0.45 0.02" pos="0 0 0.38" material="table" friction="1 0.005 0.0001"/>
+      <geom type="box" size="0.025 0.025 0.18" pos=" 0.45  0.4 0.18" material="table_leg"/>
+      <geom type="box" size="0.025 0.025 0.18" pos=" 0.45 -0.4 0.18" material="table_leg"/>
+      <geom type="box" size="0.025 0.025 0.18" pos="-0.45  0.4 0.18" material="table_leg"/>
+      <geom type="box" size="0.025 0.025 0.18" pos="-0.45 -0.4 0.18" material="table_leg"/>
+    </body>
+
+    <body name="robot_mount" pos="0 0 0.4">
+      <attach model="robot" body="base" prefix="robot_"/>
+    </body>
+
+    <body name="cube" pos="0.45 -0.1 0.42">
+      <freejoint name="cube_joint"/>
+      <geom name="cube_geom" type="box" size="0.02 0.02 0.02" mass="0.1" material="cube"
+            friction="1 0.005 0.0001" condim="4"/>
+    </body>
+
+    <!-- Visual-only goal zone, moved at reset through its mocap pose -->
+    <body name="goal" mocap="true" pos="0.45 0.15 0.401">
+      <geom name="goal_zone" type="cylinder" size="0.05 0.001" material="goal" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- Fixed RGB-D sensor above the workspace, slightly tilted toward the robot -->
+    <camera name="overhead" pos="0.68 0 1.6" xyaxes="0 1 0 -0.977 0 0.212" fovy="42"/>
+    <!-- Third-person view for previews and videos -->
+    <camera name="scene" pos="1.45 -1.05 1.25" xyaxes="0.67 0.74 0 -0.29 0.26 0.92" fovy="40"/>
+  </worldbody>
+</mujoco>

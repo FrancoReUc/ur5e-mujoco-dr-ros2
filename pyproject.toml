@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ur5e-mujoco"
+version = "0.1.0"
+description = "UR5e pick-and-place in MuJoCo with RGB-D sensing and domain randomization"
+requires-python = ">=3.12"
+dependencies = [
+  "mujoco", "gymnasium", "torch", "stable-baselines3", "tensorboard", "onnx",
+  "onnxruntime", "imageio", "imageio-ffmpeg", "matplotlib", "pyyaml", "numpy",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ur5e_mujoco = ["*.xml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+cache_dir = ".pytest_cache"
+# The state space is intentionally unbounded; silence Gymnasium's advisory about it.
+filterwarnings = ["ignore:.*A Box observation space (minimum|maximum) value is:UserWarning"]

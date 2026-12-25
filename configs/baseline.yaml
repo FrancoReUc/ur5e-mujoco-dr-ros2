@@ -1,0 +1,9 @@
+# Baseline: fixed cube/goal poses, nominal physics, clean sensors, no pushes.
+max_episode_steps: 200
+frame_skip: 25
+use_rgb: false
+use_depth: false
+dr:
+  enabled: false
+perturbation:
+  enabled: false
