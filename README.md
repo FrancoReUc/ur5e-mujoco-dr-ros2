@@ -24,11 +24,13 @@ seeds start at 20000.
 |---|---|---|---|
 | Privileged state (ground-truth cube) | 100 | 97% | 81% |
 | Closed-loop RGB-D, in process | 100 | **92%** | **74%** |
-| RGB-D + ONNX over ROS 2 | 5 | 4/5 | 5/5 |
+| Closed-loop RGB-D + ONNX over ROS 2 Jazzy topics | 100 | **93%** | **75%** |
 
-The ROS 2 row checks the integration; five episodes do not estimate a success
-rate, and 5/5 under DR does not mean ROS 2 does better than 74%. On the same five
-seeds the in-process pipeline has identical per-episode outcomes.
+All three rows use the same 100 seeds (20000-20099). Over ROS 2 the success rate
+is 93% nominal and 75% full DR, against 92% and 74% for the same RGB-D pipeline
+run in process. Per-episode success agrees with the in-process run on 97 of the
+100 nominal seeds and 91 of the 100 full-DR seeds; the seeds that differ go both
+ways. A gap of one point is well inside the sampling uncertainty of 100 episodes.
 
 ### ONNX export
 
@@ -42,18 +44,19 @@ seeds the in-process pipeline has identical per-episode outcomes.
 
 ![Architecture](outputs/m5_ros2_architecture.png)
 
-| 5 episodes, 1000 steps | Nominal | Full DR + pushes |
+| 100 episodes per condition, seeds 20000-20099 | Nominal | Full DR + pushes |
 |---|---|---|
-| Control loop rate (lock step) | 142 Hz | 42 Hz |
-| Latency per step, render to action, median / p95 | 5.9 / 7.6 ms | 23.0 / 26.6 ms |
-| Warm-up (first step of a run, not in the line above) | 239 ms | 200 ms |
+| Success / grasp / lift | 93% / 100% / 100% | 75% / 98% / 97% |
+| Control loop rate (lock step) | 136 Hz | 43 Hz |
+| Latency per step, render to action, median / p95 | 6.3 / 9.2 ms | 22.6 / 26.2 ms |
+| Warm-up (first step of a run, not in the line above) | 214 ms | 220 ms |
 
 One run on one machine (images rendered with EGL on an RTX 4070 SUPER;
 perception and policy on the CPU). Full DR is slower mainly because of the
 simulated camera noise. Numbers: [`outputs/m5_ros2_e2e.json`](outputs/m5_ros2_e2e.json).
 
 - **Transport is exact.** Run under the same Python as the nodes, the in-process
-  pipeline produces bit-identical actions on all 10 episodes.
+  pipeline produced bit-identical actions on all 10 episodes of the earlier 5-episode check.
 - **The two Pythons are not.** The conda env (numpy 2) and ROS (system numpy
   1.26) differ in the last floating-point bits of the simulator state. Contact
   dynamics amplify this, so some trajectories drift apart late under DR (from
@@ -100,11 +103,13 @@ cd ros2_ws
 source /opt/ros/jazzy/setup.bash
 PYTHONNOUSERSITE=1 colcon build --symlink-install
 source install/setup.bash
-ros2 launch ur5e_mujoco_ros2 closed_loop.launch.py config:=configs/dr.yaml seed:=20000 episodes:=5
+ros2 launch ur5e_mujoco_ros2 closed_loop.launch.py config:=configs/dr.yaml seed:=20000 episodes:=100
 cd ..
 
 # End-to-end test: both nodes, both configs, compared with in-process runs
 mamba run -n ur5e_mujoco python scripts/test_ros2_e2e.py
+# 100 episodes per config over ROS 2 only (the committed outputs/m5_ros2_e2e.json)
+mamba run -n ur5e_mujoco python scripts/test_ros2_e2e.py --episodes 100 --timeout 2400 --skip-reference
 ```
 
 `eval_rgbd.py`, `export_onnx.py` and the end-to-end test overwrite their files in
@@ -139,7 +144,7 @@ results do not depend on timing. It is not a real-time controller.
   are not randomized.
 - The goal position and end-effector pose are given (noisy under DR), not perceived.
 - One policy from one training seed. The 100-episode results have a sampling
-  uncertainty of several points; the ROS 2 test has only 5 episodes per config.
+  uncertainty of several points.
 - No controlled with/without DR comparison for the final reward: the 3-seed
   benchmark below used an earlier reward with which DR training failed.
 - Lock-step ROS 2 loop: no real-time behaviour, latency tolerance or

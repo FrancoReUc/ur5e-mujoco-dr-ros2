@@ -7,7 +7,8 @@ other, with policy inference on the CPU. The same seeds then run in this
 process (``eval_rgbd.py`` logic) with the SB3 checkpoint and with the ONNX file,
 and once more with ONNX under the ROS Python. The last one has the nodes' numpy
 (system 1.26, conda env 2.x), so it isolates the effect of the ROS transport.
-Writes ``outputs/m5_ros2_e2e.json``.
+Writes ``outputs/m5_ros2_e2e.json``. With ``--skip-reference`` only the ROS 2
+nodes run (for example 100 episodes per config); the SB3 checkpoint is not loaded.
 """
 
 import argparse
@@ -172,25 +173,30 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=20_000)
     parser.add_argument("--timeout", type=float, default=600.0, help="seconds per config")
     parser.add_argument("--output", type=Path, default=ROOT / "outputs" / "m5_ros2_e2e.json")
+    parser.add_argument("--skip-reference", action="store_true",
+                        help="only run the ROS 2 nodes; skip the in-process SB3/ONNX comparison runs")
     args = parser.parse_args()
     if not SETUP.exists():
         raise SystemExit("build first: cd ros2_ws && source /opt/ros/jazzy/setup.bash && "
                          "colcon build --symlink-install")
-    for path in (ONNX, CHECKPOINT):
+    for path in ((ONNX,) if args.skip_reference else (ONNX, CHECKPOINT)):
         if not path.exists():
             raise SystemExit(f"missing {path}")
     if node_processes():
         raise SystemExit(f"nodes from an earlier run are still alive: {node_processes()}")
 
-    from ur5e_mujoco.rl import load_policy  # SB3: conda env only
+    policies = {}
+    if not args.skip_reference:
+        from ur5e_mujoco.rl import load_policy  # SB3: conda env only
 
-    model, normalize = load_policy(CHECKPOINT, "ppo", "cpu")
-    onnx_policy = OnnxPolicy(ONNX)
-    policies = {"in_process_sb3": lambda obs: model.predict(normalize(obs), deterministic=True)[0],
-                "in_process_onnx": onnx_policy}
+        model, normalize = load_policy(CHECKPOINT, "ppo", "cpu")
+        onnx_policy = OnnxPolicy(ONNX)
+        policies = {"in_process_sb3": lambda obs: model.predict(normalize(obs), deterministic=True)[0],
+                    "in_process_onnx": onnx_policy}
     report = {
         "checkpoint": str(CHECKPOINT.relative_to(ROOT)), "onnx": str(ONNX.relative_to(ROOT)),
         "episodes_per_config": args.episodes, "seed": args.seed,
+        "reference_runs": "skipped" if args.skip_reference else "in-process SB3, in-process ONNX, ONNX under ROS Python",
         "processes": "mujoco_sim_node and rgbd_policy_node via ros2 launch; lock step; ONNX on CPU",
         "results": {},
     }
@@ -215,10 +221,11 @@ def main() -> None:
                 entry[name] = {"episodes": outcomes(reference),
                                "successes": sum(r["success"] for r in reference),
                                "agreement_with_ros2": compare(ros["episodes"], reference)}
-            reference = run_in_ros_python(config, args.seed, args.episodes)
-            entry["in_process_onnx_ros_python"] = {
-                "episodes": outcomes(reference), "successes": sum(r["success"] for r in reference),
-                "agreement_with_ros2": compare(ros["episodes"], reference)}
+            if not args.skip_reference:
+                reference = run_in_ros_python(config, args.seed, args.episodes)
+                entry["in_process_onnx_ros_python"] = {
+                    "episodes": outcomes(reference), "successes": sum(r["success"] for r in reference),
+                    "agreement_with_ros2": compare(ros["episodes"], reference)}
             report["results"][label] = entry
             print(label, json.dumps({k: v["successes"] for k, v in entry.items() if k != "config"}),
                   f"{ros['loop_hz']:.1f} Hz", flush=True)
