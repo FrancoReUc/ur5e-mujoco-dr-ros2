@@ -214,6 +214,42 @@ class CubeTracker:
         return self.position.copy(), self.yaw
 
 
+def capture_rgbd(env, rng: np.random.Generator, height: int = IMAGE_HEIGHT, width: int = IMAGE_WIDTH):
+    """Render the sensor of an unwrapped env: ``(rgb, depth, camera)``, with DR noise from ``rng``."""
+    dr, level = env.cfg.dr, env.dr_level
+    rgb = env.render_camera(CAMERA, height, width)
+    depth = env.render_camera(CAMERA, height, width, depth=True)
+    if dr.enabled and level > 0:
+        if dr.rgb_noise > 0:
+            noisy = rgb + rng.normal(0.0, level * dr.rgb_noise, rgb.shape).astype(np.float32)
+            rgb = np.clip(noisy, 0, 255).astype(np.uint8)
+        depth = depth + rng.normal(0.0, level * dr.depth_noise, depth.shape).astype(np.float32)
+        depth[rng.random(depth.shape) < level * dr.depth_dropout] = 0.0
+    camera = Camera.from_mujoco(env.model, env.data, CAMERA, height, width)
+    return rgb, np.maximum(depth, 0.0).astype(np.float32), camera
+
+
+def noise_rng(seed: int) -> np.random.Generator:
+    """Camera noise generator of the episode reset with ``seed``."""
+    return np.random.default_rng([seed, 1])
+
+
+def observe_with_estimate(tracker: CubeTracker, obs: np.ndarray, rgb: np.ndarray, depth: np.ndarray,
+                          camera: Camera, grip_cmd: float, leaky: bool = False) -> np.ndarray:
+    """Update the tracker and return ``obs`` with its cube-dependent slots replaced by the estimate."""
+    ee = obs[EE].astype(float)
+    position, yaw = tracker.update(
+        rgb, depth, camera, ee, float(np.arctan2(*obs[EE_YAW])), float(obs[OPENING]), grip_cmd)
+    out = obs.copy()
+    out[CUBE_POS] = position
+    if not leaky:
+        out[CUBE_QUAT] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+        out[CUBE_VEL] = 0.0
+        out[CUBE_EE] = position - ee
+        out[GOAL_CUBE] = obs[GOAL] - position
+    return out
+
+
 class RGBDObservationWrapper(gym.Wrapper):
     """Replace the cube information of the state observation with the RGB-D estimate.
 
@@ -240,37 +276,16 @@ class RGBDObservationWrapper(gym.Wrapper):
 
     def _capture(self) -> None:
         """Render the sensor: RGB uint8 and metric depth float32, with DR noise."""
-        env = self.env.unwrapped
-        dr, level = env.cfg.dr, env.dr_level
-        rgb = env.render_camera(CAMERA, self.height, self.width)
-        depth = env.render_camera(CAMERA, self.height, self.width, depth=True)
-        if dr.enabled and level > 0:
-            if dr.rgb_noise > 0:
-                noisy = rgb + self._rng.normal(0.0, level * dr.rgb_noise, rgb.shape).astype(np.float32)
-                rgb = np.clip(noisy, 0, 255).astype(np.uint8)
-            depth = depth + self._rng.normal(0.0, level * dr.depth_noise, depth.shape).astype(np.float32)
-            depth[self._rng.random(depth.shape) < level * dr.depth_dropout] = 0.0
-        self.rgb, self.depth = rgb, np.maximum(depth, 0.0).astype(np.float32)
-        self.camera = Camera.from_mujoco(env.model, env.data, CAMERA, self.height, self.width)
+        self.rgb, self.depth, self.camera = capture_rgbd(self.env.unwrapped, self._rng, self.height, self.width)
 
     def _estimate(self, obs: np.ndarray, grip_cmd: float) -> np.ndarray:
         self._capture()
-        ee = obs[EE].astype(float)
-        position, yaw = self.tracker.update(
-            self.rgb, self.depth, self.camera, ee, float(np.arctan2(*obs[EE_YAW])), float(obs[OPENING]), grip_cmd)
-        out = obs.copy()
-        out[CUBE_POS] = position
-        if not self.leaky:
-            out[CUBE_QUAT] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
-            out[CUBE_VEL] = 0.0
-            out[CUBE_EE] = position - ee
-            out[GOAL_CUBE] = obs[GOAL] - position
-        return out
+        return observe_with_estimate(self.tracker, obs, self.rgb, self.depth, self.camera, grip_cmd, self.leaky)
 
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         obs, info = self.env.reset(seed=seed, options=options)
         if seed is not None:
-            self._rng = np.random.default_rng([seed, 1])
+            self._rng = noise_rng(seed)
         self.tracker.reset()
         return self._estimate(obs, -1.0), info
 

@@ -1,0 +1,497 @@
+{
+  "checkpoint": "checkpoints/dr_v4_s0/latest.zip",
+  "onnx": "outputs/onnx/dr_v4_s0_latest.onnx",
+  "episodes_per_config": 5,
+  "seed": 20000,
+  "processes": "mujoco_sim_node and rgbd_policy_node via ros2 launch; lock step; ONNX on CPU",
+  "results": {
+    "nominal": {
+      "config": "configs/baseline.yaml",
+      "ros2": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": false,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 4,
+        "control_loop_hz": 141.6164743669312,
+        "steps": 1000,
+        "wall_s": 7.061325347000093,
+        "latency_ms_per_step": {
+          "capture": {
+            "median": 2.223340001364704,
+            "mean": 2.3891081051457346,
+            "p95": 3.1334641993453247,
+            "max": 27.50524899965967
+          },
+          "publish": {
+            "median": 0.883206997968955,
+            "mean": 0.9044316456446858,
+            "p95": 1.111208399015595,
+            "max": 1.9579929976316635
+          },
+          "roundtrip": {
+            "median": 3.313174001959851,
+            "mean": 3.3772713863358432,
+            "p95": 4.1545358995790584,
+            "max": 5.17697000032058
+          },
+          "env_step": {
+            "median": 0.6938810001884121,
+            "mean": 0.7284375545544585,
+            "p95": 0.9666219000791894,
+            "max": 1.4401609987544362
+          },
+          "end_to_end": {
+            "median": 5.92071500068414,
+            "mean": 6.06084652558734,
+            "p95": 7.554103999427749,
+            "max": 30.843109998386353
+          }
+        },
+        "first_step_ms": 238.9699160012242,
+        "retransmits": 0,
+        "stalls_over_100ms": 0
+      },
+      "in_process_sb3": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": false,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 4,
+        "agreement_with_ros2": {
+          "identical_outcomes": 5,
+          "episodes": 5,
+          "max_abs_action_diff": 2.0,
+          "first_step_differing_over_1e-3": [
+            12,
+            15,
+            27,
+            35,
+            28
+          ]
+        }
+      },
+      "in_process_onnx": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": false,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 4,
+        "agreement_with_ros2": {
+          "identical_outcomes": 5,
+          "episodes": 5,
+          "max_abs_action_diff": 4.780292510986328e-05,
+          "first_step_differing_over_1e-3": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      },
+      "in_process_onnx_ros_python": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": false,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 4,
+        "agreement_with_ros2": {
+          "identical_outcomes": 5,
+          "episodes": 5,
+          "max_abs_action_diff": 0.0,
+          "first_step_differing_over_1e-3": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      }
+    },
+    "dr_perturbed": {
+      "config": "configs/dr.yaml",
+      "ros2": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 5,
+        "control_loop_hz": 41.80768665376073,
+        "steps": 1000,
+        "wall_s": 23.9190464730018,
+        "latency_ms_per_step": {
+          "capture": {
+            "median": 17.653931998211192,
+            "mean": 17.62339152748365,
+            "p95": 21.093143199686892,
+            "max": 28.614228998776525
+          },
+          "publish": {
+            "median": 1.0525940015213564,
+            "mean": 1.0516475035169046,
+            "p95": 1.1865743981616104,
+            "max": 1.602786000148626
+          },
+          "roundtrip": {
+            "median": 5.033671001001494,
+            "mean": 4.923223017982679,
+            "p95": 5.728488500972162,
+            "max": 7.58064799811109
+          },
+          "env_step": {
+            "median": 0.7701549984631129,
+            "mean": 0.799928731781607,
+            "p95": 1.0529850023885956,
+            "max": 1.4021599999978207
+          },
+          "end_to_end": {
+            "median": 22.950296002818504,
+            "mean": 22.900184643554717,
+            "p95": 26.569913799903585,
+            "max": 34.1153969966399
+          }
+        },
+        "first_step_ms": 200.02391999878455,
+        "retransmits": 0,
+        "stalls_over_100ms": 0
+      },
+      "in_process_sb3": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 5,
+        "agreement_with_ros2": {
+          "identical_outcomes": 5,
+          "episodes": 5,
+          "max_abs_action_diff": 2.0,
+          "first_step_differing_over_1e-3": [
+            22,
+            46,
+            28,
+            19,
+            37
+          ]
+        }
+      },
+      "in_process_onnx": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 5,
+        "agreement_with_ros2": {
+          "identical_outcomes": 5,
+          "episodes": 5,
+          "max_abs_action_diff": 0.7856187224388123,
+          "first_step_differing_over_1e-3": [
+            193,
+            null,
+            null,
+            null,
+            188
+          ]
+        }
+      },
+      "in_process_onnx_ros_python": {
+        "episodes": [
+          {
+            "seed": 20000,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20001,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20002,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20003,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          },
+          {
+            "seed": 20004,
+            "success": true,
+            "grasp": true,
+            "lift": true,
+            "length": 200
+          }
+        ],
+        "successes": 5,
+        "agreement_with_ros2": {
+          "identical_outcomes": 5,
+          "episodes": 5,
+          "max_abs_action_diff": 0.0,
+          "first_step_differing_over_1e-3": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      }
+    }
+  },
+  "topics": {
+    "/front_rgbd/camera_info": "sensor_msgs/msg/CameraInfo",
+    "/front_rgbd/depth/image_raw": "sensor_msgs/msg/Image",
+    "/front_rgbd/image_raw": "sensor_msgs/msg/Image",
+    "/joint_states": "sensor_msgs/msg/JointState",
+    "/parameter_events": "rcl_interfaces/msg/ParameterEvent",
+    "/rosout": "rcl_interfaces/msg/Log",
+    "/tf": "tf2_msgs/msg/TFMessage",
+    "/tf_static": "tf2_msgs/msg/TFMessage",
+    "/ur5e/action": "std_msgs/msg/Float32MultiArray",
+    "/ur5e/episode_status": "std_msgs/msg/String",
+    "/ur5e/proprio": "std_msgs/msg/String"
+  },
+  "processes_left_after_shutdown": []
+}

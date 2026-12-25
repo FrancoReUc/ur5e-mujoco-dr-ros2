@@ -11,3 +11,6 @@ outputs/*.log
 MUJOCO_LOG.TXT
 outputs/tb/
 outputs/runs/
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/

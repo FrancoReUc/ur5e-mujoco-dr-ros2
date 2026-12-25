@@ -1,35 +1,198 @@
-# UR5e Pick-and-Place: MuJoCo, Domain Randomization, ROS 2
+# UR5e Pick-and-Place: MuJoCo, RGB-D Perception, ONNX, ROS 2
 
-A UR5e with a Robotiq 2F-85 gripper picking up a cube and placing it in a goal
-zone, built to measure how much domain randomization (DR) helps robustness.
+A simulated UR5e with a Robotiq 2F-85 gripper picks up a cube and places it in a
+goal zone while external forces push the cube and the arm. A PPO policy trained
+with domain randomization (DR) runs closed-loop from an RGB-D camera, exported
+to ONNX and deployed as a ROS 2 Jazzy node.
 
-![Preview](outputs/milestone1_preview.png)
+- **Simulation:** MuJoCo, Gymnasium, seeded layouts, physics/sensor DR, force pushes
+- **Learning:** PPO (Stable-Baselines3) with a DR curriculum
+- **Perception:** RGB-D cube pose estimator; the policy never gets the true cube pose
+- **Deployment:** ONNX Runtime on the CPU, two ROS 2 nodes, launch file, end-to-end test
 
-## Roadmap
+![RGB-D closed-loop rollout under full DR](outputs/m4_rgbd_rollout.gif)
 
-- [x] Scene, Gymnasium environment, RGB-D camera, DR and perturbation hooks
-- [x] Training and evaluation pipeline, state-based baseline policy
-- [ ] DR training and the with/without comparison
-- [ ] ONNX export and a ROS 2 Jazzy inference node
+*Full DR with pushes: two successes and one failure (first two successful and
+first failed seed, not a random sample).*
 
-## Setup
+## Results
+
+Success rate of one policy (`dr_v4_s0/latest`, one training seed). Evaluation
+seeds start at 20000.
+
+| Pipeline | Episodes per condition | Nominal | Full DR + pushes |
+|---|---|---|---|
+| Privileged state (ground-truth cube) | 100 | 97% | 81% |
+| Closed-loop RGB-D, in process | 100 | **92%** | **74%** |
+| RGB-D + ONNX over ROS 2 | 5 | 4/5 | 5/5 |
+
+The ROS 2 row checks the integration; five episodes do not estimate a success
+rate, and 5/5 under DR does not mean ROS 2 does better than 74%. On the same five
+seeds the in-process pipeline has identical per-episode outcomes.
+
+### ONNX export
+
+| | |
+|---|---|
+| Model | 312 kB, opset 17, observation normalization and action clipping inside the graph |
+| Parity with SB3 (deterministic) | max abs difference 4.2e-06 over 500 observations (250 random, 250 from RGB-D rollouts) |
+| CPU latency, batch 1, 1 thread | median 8.4 µs, mean 8.5 µs (10000 calls) |
+
+### ROS 2 closed loop
+
+![Architecture](outputs/m5_ros2_architecture.png)
+
+| 5 episodes, 1000 steps | Nominal | Full DR + pushes |
+|---|---|---|
+| Control loop rate (lock step) | 142 Hz | 42 Hz |
+| Latency per step, render to action, median / p95 | 5.9 / 7.6 ms | 23.0 / 26.6 ms |
+| Warm-up (first step of a run, not in the line above) | 239 ms | 200 ms |
+
+One run on one machine (images rendered with EGL on an RTX 4070 SUPER;
+perception and policy on the CPU). Full DR is slower mainly because of the
+simulated camera noise. Numbers: [`outputs/m5_ros2_e2e.json`](outputs/m5_ros2_e2e.json).
+
+- **Transport is exact.** Run under the same Python as the nodes, the in-process
+  pipeline produces bit-identical actions on all 10 episodes.
+- **The two Pythons are not.** The conda env (numpy 2) and ROS (system numpy
+  1.26) differ in the last floating-point bits of the simulator state. Contact
+  dynamics amplify this, so some trajectories drift apart late under DR (from
+  step 188 on) although no outcome changed here. Against the PyTorch policy they
+  part earlier, from the ONNX rounding difference.
+- **Large images need a larger shared-memory segment.** With Fast DDS defaults
+  the loop stalled for about 3 s at times;
+  [`fastdds_shm.xml`](ros2_ws/src/ur5e_mujoco_ros2/config/fastdds_shm.xml), which
+  the nodes load themselves, removed the stalls.
+
+### Perception and training
+
+![Privileged vs RGB-D](outputs/m4_rgbd_comparison.png)
+![Training curves](outputs/dr_v4_curves.png)
+
+## Reproduce
+
+Needs Ubuntu with [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/) and
+[Miniforge](https://github.com/conda-forge/miniforge) (Python 3.12 in both).
 
 ```bash
 mamba create -y -n ur5e_mujoco python=3.12
 mamba run -n ur5e_mujoco pip install -e ".[test]"
+export MUJOCO_GL=egl
 ```
 
-## Run
+Checkpoints are not in git; the exported ONNX policy is, so the ROS 2 demo runs
+from a fresh clone. Evaluation, export and the end-to-end test need the
+checkpoint. To train it again (about 17 min on an RTX 4070 SUPER; a new run is
+not guaranteed to give the same weights):
+
+```bash
+mamba run -n ur5e_mujoco python scripts/train.py --config configs/dr.yaml --timesteps 8000000 \
+    --seed 0 --run-name dr_v4_s0 --dr-curriculum-frac 0.25 --ent-coef 0.01
+```
 
 ```bash
 mamba run -n ur5e_mujoco pytest
-mamba run -n ur5e_mujoco python scripts/smoke_test.py   # writes outputs/milestone1_preview.png
+mamba run -n ur5e_mujoco python scripts/eval_rgbd.py      # 100 episodes per mode and config
+mamba run -n ur5e_mujoco python scripts/export_onnx.py    # ONNX, parity, latency
+
+# ROS 2 package (system Python; leave the conda env deactivated)
+cd ros2_ws
+source /opt/ros/jazzy/setup.bash
+PYTHONNOUSERSITE=1 colcon build --symlink-install
+source install/setup.bash
+ros2 launch ur5e_mujoco_ros2 closed_loop.launch.py config:=configs/dr.yaml seed:=20000 episodes:=5
+cd ..
+
+# End-to-end test: both nodes, both configs, compared with in-process runs
+mamba run -n ur5e_mujoco python scripts/test_ros2_e2e.py
 ```
 
-The smoke test requires a CUDA GPU. Rendering is headless (EGL, with OSMesa as
-the fallback); set `MUJOCO_GL` to override.
+`eval_rgbd.py`, `export_onnx.py` and the end-to-end test overwrite their files in
+`outputs/`.
 
-## Train and evaluate
+The nodes run on `/usr/bin/python3`, which has `rclpy` but not MuJoCo or ONNX
+Runtime. [`bootstrap.py`](ros2_ws/src/ur5e_mujoco_ros2/ur5e_mujoco_ros2/bootstrap.py)
+*appends* the conda env's `site-packages` to `sys.path`, so system packages still
+win and nothing is installed into either Python. If the env is not in
+`~/miniforge3`, set `UR5E_SITE_PACKAGES`.
+
+### Interfaces
+
+| Topic | Type | Content |
+|---|---|---|
+| `/front_rgbd/image_raw` | `sensor_msgs/Image` | `rgb8`, 640x480 |
+| `/front_rgbd/depth/image_raw` | `sensor_msgs/Image` | `32FC1`, metres, 0 = dropped pixel |
+| `/front_rgbd/camera_info` | `sensor_msgs/CameraInfo` | intrinsics; pose is the static TF `world` -> `front_rgbd_optical_frame` |
+| `/ur5e/proprio` | `std_msgs/String` | JSON: episode, seed, step, image stamp, `q`, `qd`, `ee`, `ee_yaw_sin_cos`, `gripper_opening`, `target_minus_ee`, `goal` |
+| `/ur5e/action` | `std_msgs/Float32MultiArray` | 5 values; `layout.dim[0].label` = `episode:step` |
+| `/joint_states` | `sensor_msgs/JointState` | arm joints (noisy under DR) |
+| `/ur5e/episode_status` | `std_msgs/String` | JSON: step, success, done, seed, episode (ground truth, monitoring only) |
+
+The simulation advances only when the action for the current step arrives, so
+results do not depend on timing. It is not a real-time controller.
+
+## Limitations
+
+- Simulation only. These numbers say nothing about a real robot or camera.
+- The estimator assumes a red 4 cm cube that stays upright.
+- The camera is static and exactly calibrated; lighting, colours and camera pose
+  are not randomized.
+- The goal position and end-effector pose are given (noisy under DR), not perceived.
+- One policy from one training seed. The 100-episode results have a sampling
+  uncertainty of several points; the ROS 2 test has only 5 episodes per config.
+- No controlled with/without DR comparison for the final reward: the 3-seed
+  benchmark below used an earlier reward with which DR training failed.
+- Lock-step ROS 2 loop: no real-time behaviour, latency tolerance or
+  `ros2_control` hardware interface was tested.
+
+## Environment
+
+```python
+from ur5e_mujoco import UR5ePickPlaceEnv
+
+env = UR5ePickPlaceEnv("configs/dr.yaml")
+obs, info = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
+```
+
+| | |
+|---|---|
+| Action (5,) | end-effector `dx, dy, dz, dyaw` and gripper, in [-1, 1]; tool points down, joints driven through IK |
+| State (40,) | joints, end effector, gripper, cube, goal and relative vectors (see `_state_obs`) |
+| Images | optional `rgb` and `depth` (metres) via `use_rgb` / `use_depth`; obs becomes a dict |
+| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry (3, 10.5) (includes lowering over the goal and an open command when low), placed [10.5, 11.5], success 15 |
+| Grasp | both pads press opposite side faces of the cube (contact alone does not count) |
+| Cameras | `camera:` `overhead` (default), `front_rgbd` (arm does not hide the cube before the grasp) or `scene` |
+| Success | `info["is_success"]`: cube was lifted, now rests in the goal zone, released |
+| Episode | 200 steps at 20 Hz; ends early only if the cube falls off the table |
+
+| Config | Cube / goal pose | Physics | Observation noise | Force pushes |
+|---|---|---|---|---|
+| `configs/baseline.yaml` | randomized | nominal | none | none |
+| `configs/dr.yaml` | randomized, same ranges | friction, cube mass | state and camera | cube and arm |
+
+Pose randomization (`poses:`) is independent of DR (`dr:`). Both configs share
+the same ranges, and a given seed yields the same layout in both.
+
+![Scene preview](outputs/milestone1_preview.png)
+
+## Layout
+
+```
+assets/             UR5e and 2F-85 from MuJoCo Menagerie (licenses included)
+src/ur5e_mujoco/    scene.xml, env.py, perception.py, onnx_policy.py, dr_config.py, rl.py, scripted.py
+ros2_ws/src/        ur5e_mujoco_ros2: sim node, policy node, launch file, DDS profile
+configs/            baseline.yaml, dr.yaml
+scripts/            train, eval, eval_rgbd, export_onnx, test_ros2_e2e, plots, smoke_test
+outputs/            figures, GIFs, result JSON, exported ONNX policy
+tests/              environment, training/eval, perception, ONNX, ROS 2 hand-over
+```
+
+## Development history
+
+Earlier milestones in order, including the runs that failed.
+
+### Train and evaluate
 
 Set `MUJOCO_GL=egl` for headless rendering. State observations only for now.
 
@@ -63,7 +226,7 @@ evaluation episodes per config, same layouts in both):
 ![Training curves](outputs/baseline_curves.png)
 ![Rollout](outputs/baseline_rollout.gif)
 
-## Baseline vs DR benchmark (3 seeds)
+### Baseline vs DR benchmark (3 seeds)
 
 PPO, 3.0M steps per run, identical hyperparameters and reward; only the training
 config differs. Each `best.zip` is evaluated on 100 deterministic episodes per
@@ -121,7 +284,7 @@ Numbers: [`outputs/m3_dr_benchmark.json`](outputs/m3_dr_benchmark.json). The std
 is the sample std over 3 seeds; with outcomes this split, read the per-seed values.
 Training curves evaluate each group on its own training config.
 
-## Release reward and DR curriculum (1-seed pilot)
+### Release reward and DR curriculum (1-seed pilot)
 
 The table above used the earlier reward. In it, `dr_s0` and `baseline_s1` held the
 cube because the policy's gripper output had saturated closed and the release term
@@ -140,7 +303,7 @@ three failed episodes picked for strong pushes.
 ![Pilot curves](outputs/dr_v2_pilot_curves.png)
 ![Pilot rollout](outputs/dr_v2_pilot_rollout.gif)
 
-## Carry reward fix (1-seed pilot)
+### Carry reward fix (1-seed pilot)
 
 The carry reward was nearly flat 0.3 m from the goal. It now has a wide
 horizontal term, `2.85 + 3 (1 - tanh(2 d_xy)) + 1.5 (1 - tanh(10 d))`, a small
@@ -157,7 +320,7 @@ episodes picked for strong pushes.
 ![v3 curves](outputs/dr_v3_curves.png)
 ![v3 rollout](outputs/dr_v3_rollout.gif)
 
-## Milestone 3D: lowering and release reward (`dr_v4_s0`)
+### Milestone 3D: lowering and release reward (`dr_v4_s0`)
 
 The reward now pays for lowering onto the goal. PPO on `dr.yaml`, 8.0M steps,
 DR curriculum over the first 2.0M, `--ent-coef 0.01`, 17.2 min, one training
@@ -173,10 +336,9 @@ reward and fewer steps. Under full DR, `best` reaches success in 91 episodes but
 keeps it to the end in 77. In 13 of the 14 lost episodes the push on the cube was
 still active or pending at first success.
 
-![v4 training](outputs/dr_v4_curves.png)
 ![v4 rollout](outputs/dr_v4_rollout.gif)
 
-## Milestone 4: closed-loop RGB-D perception
+### Milestone 4: closed-loop RGB-D perception
 
 The `dr_v4_s0/latest` policy (not retrained) runs with the cube information
 estimated from the `front_rgbd` camera (640x480) instead of the simulator state.
@@ -224,44 +386,3 @@ colours or the camera pose. These numbers say nothing about a real camera.
 python scripts/eval_rgbd.py   # one process; JSON, figure and GIF in outputs/
 ```
 
-![RGB-D comparison](outputs/m4_rgbd_comparison.png)
-![RGB-D rollout](outputs/m4_rgbd_rollout.gif)
-
-## Environment
-
-```python
-from ur5e_mujoco import UR5ePickPlaceEnv
-
-env = UR5ePickPlaceEnv("configs/dr.yaml")
-obs, info = env.reset(seed=0)
-obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
-```
-
-| | |
-|---|---|
-| Action (5,) | end-effector `dx, dy, dz, dyaw` and gripper, in [-1, 1]; tool points down, joints driven through IK |
-| State (40,) | joints, end effector, gripper, cube, goal and relative vectors (see `_state_obs`) |
-| Images | optional `rgb` and `depth` (metres) via `use_rgb` / `use_depth`; obs becomes a dict |
-| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry (3, 10.5) (includes lowering over the goal and an open command when low), placed [10.5, 11.5], success 15 |
-| Grasp | both pads press opposite side faces of the cube (contact alone does not count) |
-| Cameras | `camera:` `overhead` (default), `front_rgbd` (arm does not hide the cube before the grasp) or `scene` |
-| Success | `info["is_success"]`: cube was lifted, now rests in the goal zone, released |
-| Episode | 200 steps at 20 Hz; ends early only if the cube falls off the table |
-
-| Config | Cube / goal pose | Physics | Observation noise | Force pushes |
-|---|---|---|---|---|
-| `configs/baseline.yaml` | randomized | nominal | none | none |
-| `configs/dr.yaml` | randomized, same ranges | friction, cube mass | state and camera | cube and arm |
-
-Pose randomization (`poses:`) is independent of DR (`dr:`). Both configs share
-the same ranges, and a given seed yields the same layout in both.
-
-## Layout
-
-```
-assets/             UR5e and 2F-85 from MuJoCo Menagerie (licenses included)
-src/ur5e_mujoco/    scene.xml, env.py, perception.py, dr_config.py, rl.py, scripted.py (solvability check)
-configs/            baseline.yaml, dr.yaml
-scripts/            train.py, eval.py, eval_rgbd.py, plot_curves.py, camera_preview.py, smoke_test.py
-tests/              test_env.py, test_rl.py, test_perception.py
-```

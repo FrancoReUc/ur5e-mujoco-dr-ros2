@@ -19,7 +19,7 @@ from stable_baselines3.common.logger import configure  # noqa: E402
 from stable_baselines3.common.utils import set_random_seed  # noqa: E402
 from stable_baselines3.common.vec_env import VecMonitor, VecNormalize  # noqa: E402
 
-from ur5e_mujoco.rl import ALGOS, METRICS, curriculum_level, evaluate, make_vec_env  # noqa: E402
+from ur5e_mujoco.rl import ALGOS, METRICS, curriculum_level, evaluate_chunked, make_vec_env  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,12 +39,20 @@ def hyperparameters(args) -> dict:
     )
 
 
+def run_eval(model, args, normalize) -> dict:
+    """In-training evaluation in this process (DummyVecEnv): episode ``i`` uses ``eval_seed + i``.
+
+    Never one worker per episode: that exhausted memory next to the training workers.
+    """
+    return evaluate_chunked(model, args.config, args.eval_seed, args.eval_episodes, args.eval_n_envs, normalize)
+
+
 class TrainingCallback(BaseCallback):
     """CSV/TensorBoard logging, periodic deterministic evaluation and checkpoints."""
 
-    def __init__(self, args, eval_env, ckpt_dir: Path, run_dir: Path):
+    def __init__(self, args, ckpt_dir: Path, run_dir: Path):
         super().__init__()
-        self.args, self.eval_env = args, eval_env
+        self.args = args
         self.ckpt_dir, self.run_dir = ckpt_dir, run_dir
         self.eval_every = args.eval_every or max(args.timesteps // 20, 1)
         self.next_eval = self.eval_every
@@ -83,8 +91,7 @@ class TrainingCallback(BaseCallback):
         ])
 
     def _evaluate(self) -> None:
-        metrics = evaluate(self.model, self.eval_env, self.args.eval_seed,
-                           self.model.get_vec_normalize_env().normalize_obs)
+        metrics = run_eval(self.model, self.args, self.model.get_vec_normalize_env().normalize_obs)
         elapsed = time.time() - self.start
         self._append("eval", [self.num_timesteps, round(elapsed, 1), *(metrics[k] for k in METRICS)])
         for key, value in metrics.items():
@@ -125,7 +132,7 @@ class TrainingCallback(BaseCallback):
         self._save("latest")
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--algo", choices=ALGOS, default="ppo")
@@ -142,15 +149,24 @@ def main() -> None:
     parser.add_argument("--eval-every", type=int, help="default: timesteps / 20")
     parser.add_argument("--eval-episodes", type=int, default=20)
     parser.add_argument("--eval-seed", type=int, default=10_000, help="model selection seeds")
+    parser.add_argument("--eval-n-envs", type=int, default=1,
+                        help="eval envs stepped together, all in the training process")
     parser.add_argument("--dr-curriculum-frac", type=float, default=0.0,
                         help="ramp DR, noise and pushes from 0 to full over this fraction of training")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--overwrite", action="store_true")
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
     if not 0.0 <= args.dr_curriculum_frac <= 1.0:
         parser.error("--dr-curriculum-frac must be in [0, 1]")
     if args.dr_curriculum_frac > 0 and args.algo != "ppo":
         parser.error("--dr-curriculum-frac is only supported with ppo")
+    if args.eval_episodes < 1 or args.eval_n_envs < 1:
+        parser.error("--eval-episodes and --eval-n-envs must be at least 1")
 
     ckpt_dir = ROOT / "checkpoints" / args.run_name
     run_dir = ROOT / "outputs" / "runs" / args.run_name
@@ -170,13 +186,12 @@ def main() -> None:
                              gamma=args.gamma, clip_obs=10.0)
     if args.dr_curriculum_frac > 0:  # before learn() does the first reset
         train_env.env_method("set_dr_level", 0.0)
-    eval_env = make_vec_env(args.config, args.eval_episodes)
 
     params = hyperparameters(args)
     model = ALGOS[args.algo]("MlpPolicy", train_env, seed=args.seed, device=args.device, **params)
     model.set_logger(configure(str(tb_dir), ["tensorboard"]))
 
-    callback = TrainingCallback(args, eval_env, ckpt_dir, run_dir)
+    callback = TrainingCallback(args, ckpt_dir, run_dir)
     meta = {
         "run_name": args.run_name, "algo": args.algo, "config": str(args.config), "seed": args.seed,
         "requested_timesteps": args.timesteps, "n_envs": args.n_envs,
@@ -192,7 +207,6 @@ def main() -> None:
         model.learn(args.timesteps, callback=callback)
     finally:
         train_env.close()
-        eval_env.close()
     meta.update(timesteps=model.num_timesteps, wall_clock_s=round(time.time() - start, 1),
                 checkpoints=callback.saved)
     for directory in (ckpt_dir, run_dir):
