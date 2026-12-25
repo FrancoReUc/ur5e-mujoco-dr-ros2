@@ -38,6 +38,9 @@ LIFT_HEIGHT = 0.08  # m above the resting height
 GOAL_TOLERANCE = 0.05  # m, horizontal
 RELEASE_HEIGHT = 0.04  # m, below this an open command over the goal is rewarded
 GRASP_OPENING = 0.5  # gripper opening fraction that still touches the cube
+CARRY_BASE = 2.85  # smallest round offset keeping the worst carry state above grasp/lift (3.0)
+CARRY_MAX_HEIGHT = 0.18  # m, cube height above rest beyond which carrying is penalized
+PLACED_BASE = 7.7  # above the best carry state (< 7.6)
 
 
 class UR5ePickPlaceEnv(gym.Env):
@@ -321,10 +324,9 @@ class UR5ePickPlaceEnv(gym.Env):
     def _reward(self, info: dict, action: np.ndarray) -> float:
         """Staged reward that ends in a release.
 
-        reach [0, 1] -> grasp + lift [2, 3] -> carry to goal [3, 4.5], plus up to
-        1.5 for commanding the gripper open low over the goal -> resting on the
-        goal [4.5, 7.5] -> success 10. Holding at the goal with a closed command
-        earns at most 4.5.
+        reach [0, 1] -> grasp + lift [2, 3] -> carry to goal (3, 7.6) -> resting on
+        the goal [7.7, 9.3] -> success 10. Carrying pays mostly for closing the
+        horizontal distance (wide term), then for lowering onto the goal (fine term).
         """
         # The command, not the finger position: fingers cannot move until the command
         # drops far enough to let go, so position alone gives no gradient toward release
@@ -334,15 +336,17 @@ class UR5ePickPlaceEnv(gym.Env):
         elif info["has_lifted"] and info["is_placed"]:
             opening = 1.0 - np.mean(self.data.qpos[self._drivers]) / 0.8
             released = np.clip((opening - GRASP_OPENING) / (1.0 - GRASP_OPENING), 0.0, 1.0)
-            reward = 4.5 + 1.5 * open_cmd + 1.5 * released
+            reward = PLACED_BASE + 0.8 * open_cmd + 0.8 * released
         elif info["is_grasped"] and info["has_lifted"]:
             cube = self.data.xpos[self._cube_body]
             target = self.data.mocap_pos[self._goal_mocap] + [0.0, 0.0, CUBE_HALF]
             dist = np.linalg.norm(cube - target)
-            # coarse term pulls from afar, fine term makes the last centimetres of lowering pay
-            reward = 3.0 + (1.0 - np.tanh(5.0 * dist)) + 0.5 * (1.0 - np.tanh(25.0 * dist))
+            reward = (CARRY_BASE
+                      + 3.0 * (1.0 - np.tanh(2.0 * info["goal_distance"]))  # wide: pulls from anywhere
+                      + 1.5 * (1.0 - np.tanh(10.0 * dist))  # fine: lower onto the goal
+                      - 0.25 * np.clip((info["cube_height"] - CARRY_MAX_HEIGHT) / 0.1, 0.0, 1.0))
             if info["goal_distance"] < GOAL_TOLERANCE:
-                reward += 1.5 * open_cmd * np.clip(1.0 - info["cube_height"] / RELEASE_HEIGHT, 0.0, 1.0)
+                reward += 0.5 * open_cmd * np.clip(1.0 - info["cube_height"] / RELEASE_HEIGHT, 0.0, 1.0)
         elif info["is_grasped"]:
             reward = 2.0 + np.clip(info["cube_height"] / LIFT_HEIGHT, 0.0, 1.0)
         else:

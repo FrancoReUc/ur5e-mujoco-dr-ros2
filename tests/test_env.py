@@ -6,6 +6,7 @@ import pytest
 from gymnasium.utils.env_checker import check_env
 
 from ur5e_mujoco import EnvConfig, UR5ePickPlaceEnv, load_config
+from ur5e_mujoco.env import CUBE_HALF, GOAL_TOLERANCE, TABLE_Z, WORKSPACE_HIGH, WORKSPACE_LOW
 from ur5e_mujoco.rl import curriculum_level, make_vec_env
 from ur5e_mujoco.scripted import ScriptedPolicy
 
@@ -276,11 +277,12 @@ def test_release_dominates_holding(make_env):
         held, held_infos = _oracle_rollout(env, seed, release=False)
         assert infos[-1]["is_success"] and not held_infos[-1]["is_success"]
         assert held_infos[-1]["is_grasped"] and held_infos[-1]["is_placed"]
-        assert held.max() <= 4.5
-        assert discount @ released > 1.25 * (discount @ held)
+        assert held.max() <= 7.7
+        print(f"discounted released {discount @ released:.1f} held {discount @ held:.1f}")
+        assert discount @ released > 1.1 * (discount @ held)
     # Even the best non-success state, repeated forever, is worth less than success
     info = {"is_success": False, "has_lifted": True, "is_placed": True}
-    assert env._reward(info, np.array([0, 0, 0, 0, -1.0])) <= 7.5 < 10.0
+    assert env._reward(info, np.array([0, 0, 0, 0, -1.0])) <= 9.3 < 10.0
 
 
 def test_open_command_is_rewarded_only_low_over_goal(make_env):
@@ -341,3 +343,44 @@ def test_curriculum_schedule_and_full_dr_by_default(make_env):
     venv.env_method("set_dr_level", 0.25)
     assert venv.get_attr("dr_level") == [0.25, 0.25]
     venv.close()
+
+
+def _carry_reward(env, d_xy, height=0.1, cmd=1.0):
+    """Reward of holding the lifted cube ``d_xy`` metres short of the goal."""
+    goal = env.data.mocap_pos[env.model.body("goal").mocapid[0]]
+    env.data.xpos[env.model.body("cube").id] = [goal[0], goal[1] - d_xy, TABLE_Z + CUBE_HALF + height]
+    info = {"is_success": False, "has_lifted": True, "is_grasped": True,
+            "is_placed": d_xy < GOAL_TOLERANCE and height < 0.01, "goal_distance": d_xy, "cube_height": height}
+    return env._reward(info, np.array([1.0, 1.0, 1.0, 1.0, cmd]) if d_xy > 0.6 else np.array([0, 0, 0, 0, cmd]))
+
+
+def test_carry_reward_has_strong_gradient_toward_goal(make_env):
+    env = make_env("baseline")
+    env.reset(seed=0)
+    rewards = [_carry_reward(env, d) for d in np.linspace(0.62, 0.0, 63)]
+    assert np.all(np.diff(rewards) > 0)
+    # over 3 reward per metre at 30 cm; closing that gap is worth about 2 per step, more once lowered
+    assert (_carry_reward(env, 0.29) - _carry_reward(env, 0.31)) / 0.02 > 3.0
+    assert _carry_reward(env, 0.0) - _carry_reward(env, 0.30) > 1.9
+    assert _carry_reward(env, 0.0, height=0.01) - _carry_reward(env, 0.30, height=0.2) > 2.5
+    # lowering over the goal pays; hoisting far above the table costs
+    assert _carry_reward(env, 0.0, 0.01) > _carry_reward(env, 0.0, 0.1) > _carry_reward(env, 0.0, 0.16)
+    assert _carry_reward(env, 0.3, 0.15) > _carry_reward(env, 0.3, 0.3)
+
+
+def test_carry_sits_between_grasp_and_placed(make_env):
+    env = make_env("baseline")
+    env.reset(seed=0)
+    env.data.mocap_pos[env.model.body("goal").mocapid[0]] = [0.38, 0.24, TABLE_Z + 0.001]
+    action = np.array([1.0, 1.0, 1.0, 1.0, 1.0])
+    worst_d = np.hypot(WORKSPACE_HIGH[0] - 0.38, WORKSPACE_LOW[1] - 0.24)  # farthest corner
+    info = {"is_success": False, "has_lifted": True, "is_grasped": True, "is_placed": False,
+            "goal_distance": worst_d, "cube_height": 0.33}
+    env.data.xpos[env.model.body("cube").id] = [WORKSPACE_HIGH[0], WORKSPACE_LOW[1], TABLE_Z + 0.35]
+    grasp_max = env._reward({**info, "has_lifted": False, "cube_height": 0.08}, np.zeros(5))
+    assert env._reward(info, action) > grasp_max == pytest.approx(3.0)
+
+    carry = [_carry_reward(env, d, h, cmd) for d in (0.0, 0.02, 0.049, 0.05, 0.1)
+             for h in (0.0, 0.01, 0.02, 0.05) for cmd in (-1.0, 1.0) if not (d < 0.05 and h < 0.01)]
+    placed = _carry_reward(env, 0.0, 0.0, cmd=1.0)
+    assert max(carry) < placed < 10.0

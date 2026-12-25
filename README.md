@@ -139,6 +139,23 @@ three failed episodes picked for strong pushes.
 ![Pilot curves](outputs/dr_v2_pilot_curves.png)
 ![Pilot rollout](outputs/dr_v2_pilot_rollout.gif)
 
+## Carry reward fix (1-seed pilot)
+
+The carry reward was nearly flat 0.3 m from the goal. It now has a wide
+horizontal term, `2.85 + 3 (1 - tanh(2 d_xy)) + 1.5 (1 - tanh(10 d))`, a small
+penalty above 0.18 m, and placed pays at least 7.7.
+
+**`dr_v3_s0` still scores 0% nominal and 0% under DR** (100 episodes; lift 99%).
+It now carries the cube close to the goal (median 3-5 cm horizontally with
+`best.zip`), but holds it about 13 cm up with the gripper closed and never places
+it. Training reward was still rising at 3M steps; whether a longer run would learn
+the last step is untested. Numbers:
+[`outputs/dr_v3_eval.json`](outputs/dr_v3_eval.json). The GIF shows three failed
+episodes picked for strong pushes.
+
+![v3 curves](outputs/dr_v3_curves.png)
+![v3 rollout](outputs/dr_v3_rollout.gif)
+
 ## Environment
 
 ```python
@@ -154,7 +171,7 @@ obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
 | Action (5,) | end-effector `dx, dy, dz, dyaw` and gripper, in [-1, 1]; tool points down, joints driven through IK |
 | State (40,) | joints, end effector, gripper, cube, goal and relative vectors (see `_state_obs`) |
 | Images | optional `rgb` and `depth` (metres) via `use_rgb` / `use_depth`; obs becomes a dict |
-| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry [3, 4.5] (+1.5 for an open command low over the goal), placed [4.5, 7.5], success 10 |
+| Reward | staged per step: reach [0, 1], grasp+lift [2, 3], carry (3, 7.6) (includes up to 0.5 for an open command low over the goal), placed [7.7, 9.3], success 10 |
 | Grasp | both pads press opposite side faces of the cube (contact alone does not count) |
 | Cameras | `camera:` `overhead` (default), `front_rgbd` (arm does not hide the cube before the grasp) or `scene` |
 | Success | `info["is_success"]`: cube was lifted, now rests in the goal zone, released |
