@@ -1,0 +1,332 @@
+{
+  "eval_seed": 20000,
+  "episodes": 100,
+  "seed_rule": "episode i is reset with eval_seed + i, identical for every policy and config",
+  "std": "sample standard deviation (ddof=1) over the 3 training seeds",
+  "configs": {
+    "nominal": "configs/baseline.yaml",
+    "dr_perturbed": "configs/dr.yaml"
+  },
+  "device": "cuda",
+  "total_train_wall_clock_s": 2490.7,
+  "runs": {
+    "baseline_ppo": {
+      "group": "baseline",
+      "train_seed": 0,
+      "train_config": "configs/baseline.yaml",
+      "train_timesteps": 3004416,
+      "train_wall_clock_s": 399.6,
+      "checkpoint": "checkpoints/baseline_ppo/best.zip",
+      "vecnormalize": "checkpoints/baseline_ppo/best_vecnormalize.pkl",
+      "checkpoint_timesteps": 3000000,
+      "results": {
+        "nominal": {
+          "success_rate": 0.95,
+          "grasp_rate": 1.0,
+          "lift_rate": 0.98,
+          "mean_reward": 1612.279966517443,
+          "mean_ep_len": 200.0
+        },
+        "dr_perturbed": {
+          "success_rate": 0.68,
+          "grasp_rate": 0.95,
+          "lift_rate": 0.87,
+          "mean_reward": 1196.1381896837247,
+          "mean_ep_len": 194.3
+        }
+      },
+      "end_state_nominal": {
+        "episodes": 20,
+        "grasped_at_end": 0.0,
+        "cube_in_goal_zone_on_table": 0.95,
+        "median_goal_distance_m": 0.026082707368320426,
+        "median_cube_height_m": -0.00010775542021588744
+      }
+    },
+    "baseline_s1": {
+      "group": "baseline",
+      "train_seed": 1,
+      "train_config": "configs/baseline.yaml",
+      "train_timesteps": 3004416,
+      "train_wall_clock_s": 420.8,
+      "checkpoint": "checkpoints/baseline_s1/best.zip",
+      "vecnormalize": "checkpoints/baseline_s1/best_vecnormalize.pkl",
+      "checkpoint_timesteps": 3004416,
+      "results": {
+        "nominal": {
+          "success_rate": 0.03,
+          "grasp_rate": 1.0,
+          "lift_rate": 1.0,
+          "mean_reward": 916.5031376947667,
+          "mean_ep_len": 200.0
+        },
+        "dr_perturbed": {
+          "success_rate": 0.05,
+          "grasp_rate": 0.91,
+          "lift_rate": 0.8,
+          "mean_reward": 584.8791743550707,
+          "mean_ep_len": 200.0
+        }
+      },
+      "end_state_nominal": {
+        "episodes": 20,
+        "grasped_at_end": 1.0,
+        "cube_in_goal_zone_on_table": 0.95,
+        "median_goal_distance_m": 0.016217733867231052,
+        "median_cube_height_m": 0.005499010110672432
+      }
+    },
+    "baseline_s2": {
+      "group": "baseline",
+      "train_seed": 2,
+      "train_config": "configs/baseline.yaml",
+      "train_timesteps": 3004416,
+      "train_wall_clock_s": 407.8,
+      "checkpoint": "checkpoints/baseline_s2/best.zip",
+      "vecnormalize": "checkpoints/baseline_s2/best_vecnormalize.pkl",
+      "checkpoint_timesteps": 2850000,
+      "results": {
+        "nominal": {
+          "success_rate": 0.86,
+          "grasp_rate": 0.95,
+          "lift_rate": 0.9,
+          "mean_reward": 1430.8274628396018,
+          "mean_ep_len": 200.0
+        },
+        "dr_perturbed": {
+          "success_rate": 0.29,
+          "grasp_rate": 0.87,
+          "lift_rate": 0.61,
+          "mean_reward": 608.0711511076944,
+          "mean_ep_len": 190.65
+        }
+      },
+      "end_state_nominal": {
+        "episodes": 20,
+        "grasped_at_end": 0.05,
+        "cube_in_goal_zone_on_table": 0.95,
+        "median_goal_distance_m": 0.02749183079629808,
+        "median_cube_height_m": -0.00010775542021608173
+      }
+    },
+    "dr_s0": {
+      "group": "dr",
+      "train_seed": 0,
+      "train_config": "configs/dr.yaml",
+      "train_timesteps": 3004416,
+      "train_wall_clock_s": 413.7,
+      "checkpoint": "checkpoints/dr_s0/best.zip",
+      "vecnormalize": "checkpoints/dr_s0/best_vecnormalize.pkl",
+      "checkpoint_timesteps": 3004416,
+      "results": {
+        "nominal": {
+          "success_rate": 0.0,
+          "grasp_rate": 1.0,
+          "lift_rate": 1.0,
+          "mean_reward": 649.0410059271707,
+          "mean_ep_len": 200.0
+        },
+        "dr_perturbed": {
+          "success_rate": 0.0,
+          "grasp_rate": 0.99,
+          "lift_rate": 0.98,
+          "mean_reward": 634.740544662008,
+          "mean_ep_len": 198.28
+        }
+      },
+      "end_state_nominal": {
+        "episodes": 20,
+        "grasped_at_end": 1.0,
+        "cube_in_goal_zone_on_table": 0.0,
+        "median_goal_distance_m": 0.05014252484486263,
+        "median_cube_height_m": 0.052022289550042636
+      }
+    },
+    "dr_s1": {
+      "group": "dr",
+      "train_seed": 1,
+      "train_config": "configs/dr.yaml",
+      "train_timesteps": 3004416,
+      "train_wall_clock_s": 421.6,
+      "checkpoint": "checkpoints/dr_s1/best.zip",
+      "vecnormalize": "checkpoints/dr_s1/best_vecnormalize.pkl",
+      "checkpoint_timesteps": 2700000,
+      "results": {
+        "nominal": {
+          "success_rate": 0.0,
+          "grasp_rate": 0.99,
+          "lift_rate": 0.99,
+          "mean_reward": 547.386977719122,
+          "mean_ep_len": 200.0
+        },
+        "dr_perturbed": {
+          "success_rate": 0.0,
+          "grasp_rate": 1.0,
+          "lift_rate": 0.99,
+          "mean_reward": 542.9255062784055,
+          "mean_ep_len": 198.73
+        }
+      },
+      "end_state_nominal": {
+        "episodes": 20,
+        "grasped_at_end": 1.0,
+        "cube_in_goal_zone_on_table": 0.0,
+        "median_goal_distance_m": 0.5116920655683896,
+        "median_cube_height_m": 0.32740857565540166
+      }
+    },
+    "dr_s2": {
+      "group": "dr",
+      "train_seed": 2,
+      "train_config": "configs/dr.yaml",
+      "train_timesteps": 3004416,
+      "train_wall_clock_s": 427.2,
+      "checkpoint": "checkpoints/dr_s2/best.zip",
+      "vecnormalize": "checkpoints/dr_s2/best_vecnormalize.pkl",
+      "checkpoint_timesteps": 3000000,
+      "results": {
+        "nominal": {
+          "success_rate": 0.0,
+          "grasp_rate": 0.94,
+          "lift_rate": 0.94,
+          "mean_reward": 522.5367934753889,
+          "mean_ep_len": 200.0
+        },
+        "dr_perturbed": {
+          "success_rate": 0.0,
+          "grasp_rate": 0.95,
+          "lift_rate": 0.94,
+          "mean_reward": 509.6205233021127,
+          "mean_ep_len": 198.66
+        }
+      },
+      "end_state_nominal": {
+        "episodes": 20,
+        "grasped_at_end": 1.0,
+        "cube_in_goal_zone_on_table": 0.0,
+        "median_goal_distance_m": 0.5213139710010439,
+        "median_cube_height_m": 0.100095255820583
+      }
+    }
+  },
+  "aggregate": {
+    "baseline": {
+      "nominal": {
+        "success_rate": {
+          "mean": 0.6133333333333333,
+          "std": 0.5071817557181383
+        },
+        "grasp_rate": {
+          "mean": 0.9833333333333334,
+          "std": 0.028867513459481315
+        },
+        "lift_rate": {
+          "mean": 0.96,
+          "std": 0.052915026221291794
+        },
+        "mean_reward": {
+          "mean": 1319.8701890172706,
+          "std": 360.9154836553813
+        },
+        "mean_ep_len": {
+          "mean": 200.0,
+          "std": 0.0
+        }
+      },
+      "dr_perturbed": {
+        "success_rate": {
+          "mean": 0.34,
+          "std": 0.31796226191169297
+        },
+        "grasp_rate": {
+          "mean": 0.91,
+          "std": 0.03999999999999998
+        },
+        "lift_rate": {
+          "mean": 0.7599999999999999,
+          "std": 0.13453624047073712
+        },
+        "mean_reward": {
+          "mean": 796.3628383821633,
+          "std": 346.40975098521506
+        },
+        "mean_ep_len": {
+          "mean": 194.98333333333335,
+          "std": 4.712306583121826
+        }
+      }
+    },
+    "dr": {
+      "nominal": {
+        "success_rate": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "grasp_rate": {
+          "mean": 0.9766666666666666,
+          "std": 0.03214550253664321
+        },
+        "lift_rate": {
+          "mean": 0.9766666666666666,
+          "std": 0.03214550253664321
+        },
+        "mean_reward": {
+          "mean": 572.9882590405605,
+          "std": 67.02535450100926
+        },
+        "mean_ep_len": {
+          "mean": 200.0,
+          "std": 0.0
+        }
+      },
+      "dr_perturbed": {
+        "success_rate": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "grasp_rate": {
+          "mean": 0.98,
+          "std": 0.02645751311064593
+        },
+        "lift_rate": {
+          "mean": 0.9700000000000001,
+          "std": 0.02645751311064593
+        },
+        "mean_reward": {
+          "mean": 562.428858080842,
+          "std": 64.80000374168485
+        },
+        "mean_ep_len": {
+          "mean": 198.55666666666664,
+          "std": 0.242143208315515
+        }
+      }
+    }
+  },
+  "gif": {
+    "policy": "dr_s0",
+    "path": "outputs/dr_perturbed_rollout.gif",
+    "size_mb": 3.69,
+    "selection": "strongest cube + arm pushes, successful episodes first (not random); 0 of 3 shown succeed",
+    "episodes": [
+      {
+        "episode_index": 23,
+        "eval_seed": 20023,
+        "success": false,
+        "success_step": null
+      },
+      {
+        "episode_index": 71,
+        "eval_seed": 20071,
+        "success": false,
+        "success_step": null
+      },
+      {
+        "episode_index": 88,
+        "eval_seed": 20088,
+        "success": false,
+        "success_step": null
+      }
+    ]
+  }
+}

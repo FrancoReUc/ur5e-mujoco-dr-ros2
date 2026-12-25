@@ -62,6 +62,64 @@ evaluation episodes per config, same layouts in both):
 ![Training curves](outputs/baseline_curves.png)
 ![Rollout](outputs/baseline_rollout.gif)
 
+## Baseline vs DR benchmark (3 seeds)
+
+PPO, 3.0M steps per run, identical hyperparameters and reward; only the training
+config differs. Each `best.zip` is evaluated on 100 deterministic episodes per
+config, with the same episode seeds (20000-20099) for every policy.
+
+**Result: at this budget, DR training did not learn the task.** All three DR seeds
+grasp and lift the cube but never release it on the goal. One of the three
+Baseline seeds fails in a similar way, so this comparison does **not** show how DR
+affects the robustness of a working policy.
+
+Success rate:
+
+| Run | Trained on | Seed | Nominal | DR + perturbations | Train time |
+|---|---|---|---|---|---|
+| `baseline_ppo` | nominal | 0 | 95% | 68% | 399.6 s |
+| `baseline_s1` | nominal | 1 | 3% | 5% | 420.8 s |
+| `baseline_s2` | nominal | 2 | 86% | 29% | 407.8 s |
+| **Baseline mean ± std** | | | **61.3 ± 50.7%** | **34.0 ± 31.8%** | |
+| `dr_s0` | DR | 0 | 0% | 0% | 413.7 s |
+| `dr_s1` | DR | 1 | 0% | 0% | 421.6 s |
+| `dr_s2` | DR | 2 | 0% | 0% | 427.2 s |
+| **DR mean ± std** | | | **0.0 ± 0.0%** | **0.0 ± 0.0%** | |
+
+Grasp and lift rates (mean ± std over seeds):
+
+| Trained on | Nominal grasp / lift | DR + perturbations grasp / lift |
+|---|---|---|
+| Baseline | 98.3 ± 2.9% / 96.0 ± 5.3% | 91.0 ± 4.0% / 76.0 ± 13.5% |
+| DR | 97.7 ± 3.2% / 97.7 ± 3.2% | 98.0 ± 2.6% / 97.0 ± 2.6% |
+
+The DR policies' high lift rate is not a robustness win: they keep holding the
+cube. At the last step of 20 nominal episodes, `dr_s0` holds it about 5 cm above
+the table near the edge of the goal zone, while `dr_s1` and `dr_s2` hold it about
+0.5 m from the goal. `baseline_s1` holds it inside the goal zone without letting
+go (`end_state_nominal` in the JSON). A likely explanation, not yet tested, is that
+holding already earns a steady reward of 3-4 per step and PPO did not explore the
+release.
+
+![Comparison](outputs/m3_dr_comparison.png)
+
+The GIF shows the best DR policy (`dr_s0`; all tie at 0% success, so reward
+decides) on seeds 20023, 20071 and 20088, picked for strong pushes. **All three
+fail.** Arrows mark the external forces; pushes play at half speed.
+
+![DR policy under pushes](outputs/dr_perturbed_rollout.gif)
+
+Reproduce (needs `checkpoints/baseline_ppo`, trained with the command above):
+
+```bash
+mamba run -n ur5e_mujoco bash scripts/train_seeds.sh       # 5 runs, one at a time
+mamba run -n ur5e_mujoco python scripts/benchmark_dr.py    # JSON, figure, GIF
+```
+
+Numbers: [`outputs/m3_dr_benchmark.json`](outputs/m3_dr_benchmark.json). The std
+is the sample std over 3 seeds; with outcomes this split, read the per-seed values.
+Training curves evaluate each group on its own training config.
+
 ## Environment
 
 ```python
