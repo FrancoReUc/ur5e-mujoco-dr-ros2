@@ -93,3 +93,7 @@ tests/              environment, training, perception, ONNX and ROS 2 tests
 - One policy from one training seed.
 - The ROS 2 loop runs in lock step, one simulation step per action. Real-time
   behaviour was not tested.
+
+**Keywords:** UR5e, reinforcement learning, PPO, domain randomization,
+sim-to-real, pick and place, robotic manipulation, RGB-D perception, MuJoCo,
+ONNX, ROS 2 Jazzy.
